@@ -66,6 +66,11 @@ export function LivePage(): JSX.Element {
   /* ---------- 弹幕 ---------- */
   const [messages, setMessages] = useState<LiveDanmuMsg[]>([])
   const [danmakuOn, setDanmakuOn] = useState(true)
+  /* 精简模式默认开启。
+   * 热门直播间里「xxx 进入了直播间」「xxx 为主播点赞了」这类事件量极大，
+   * 会瞬间把真正的弹幕冲走，所以默认只显示弹幕/礼物/上舰/SC/公告。
+   * 想看全部互动的用户可以点「精简」切回完整模式。 */
+  const [compact, setCompact] = useState(true)
   const [input, setInput] = useState('')
 
   const videoRef = useRef<HTMLVideoElement | null>(null)
@@ -382,6 +387,9 @@ export function LivePage(): JSX.Element {
                 </div>
                 <div className={styles.roomStats}>
                   <span>🔥 人气 {formatCount(stats.online)}</span>
+                  {/* 「看过 N 人」放在这里而不是弹幕流里。
+                      这个数据 B 站推得很频繁，放弹幕里会刷屏把真弹幕冲走。 */}
+                  {stats.watched > 0 && <span>👀 看过 {formatCount(stats.watched)}</span>}
                   <span>👥 关注 {formatCount(roomMeta.attention)}</span>
                   {playInfo && <span>🎬 {playInfo.quality}</span>}
                   <span className={styles.connTag} data-state={connState}>
@@ -409,6 +417,17 @@ export function LivePage(): JSX.Element {
               <span>弹幕</span>
               <div className={styles.danmakuActions}>
                 <button
+                  className={`${styles.toggleBtn} ${compact ? styles.toggleOn : ''}`}
+                  onClick={() => setCompact((v) => !v)}
+                  title={
+                    compact
+                      ? '精简模式：已隐藏「进入直播间」「为主播点赞了」等高频提示'
+                      : '完整模式：显示所有互动提示'
+                  }
+                >
+                  精简
+                </button>
+                <button
                   className={`${styles.toggleBtn} ${danmakuOn ? styles.toggleOn : ''}`}
                   onClick={() => setDanmakuOn((v) => !v)}
                   title={danmakuOn ? '隐藏弹幕' : '显示弹幕'}
@@ -427,7 +446,9 @@ export function LivePage(): JSX.Element {
 
             <div className={styles.danmakuList} ref={listRef}>
               {danmakuOn &&
-                messages.map((m, i) => (
+                messages
+                  .filter((m) => !compact || (m.type !== 'enter' && m.type !== 'like'))
+                  .map((m, i) => (
                   <div key={`${m.ts}-${i}`} className={styles.danmakuItem} data-type={m.type}>
                     {m.type === 'superchat' && (
                       <div className={styles.scItem}>

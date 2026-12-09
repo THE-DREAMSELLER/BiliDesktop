@@ -241,14 +241,16 @@ function toMessage(cmd: string, j: Record<string, unknown>): LiveDanmuMsg | null
     }
 
     case 'WATCHED_CHANGE': {
-      const d = j.data as Record<string, unknown> | undefined
-      if (!d) return null
-      return {
-        type: 'notice',
-        uname: '',
-        text: `看过 ${Number(d.num ?? 0).toLocaleString()}`,
-        ts
-      }
+      /* 「看过 N 人」不进弹幕流。
+       *
+       * 踩过的坑：这个事件被当成普通弹幕渲染，而 B 站会持续推送它
+       * （人数一直在涨，每秒都是新数值），于是侧栏里「看过 xxx」会一条
+       * 接一条地刷屏，把真正的弹幕全冲走了。
+       *
+       * 去重也救不了：去重 key 用「秒」做粒度，而每秒的 num 都不同，
+       * 永远命中不了。正确做法是把它归到统计数据（stats.watched），
+       * 由界面顶部的信息栏展示一次，而不是塞进弹幕列表。 */
+      return null
     }
 
     default:
@@ -489,6 +491,17 @@ export class LiveDanmuClient extends EventEmitter {
         const d = json.data as { click_count?: number } | undefined
         if (d?.click_count != null) {
           this.stats = { ...this.stats, liked: d.click_count }
+          this.emit('stats', { ...this.stats })
+        }
+        continue
+      }
+      /* 「看过 N 人」属于统计数据，不是弹幕。
+       * B 站会高频推送这个事件（人数持续增长），如果放进弹幕流会刷屏。
+       * 这里只更新 stats.watched，由界面顶部的信息栏展示。 */
+      if (cmd === 'WATCHED_CHANGE') {
+        const d = json.data as { num?: number } | undefined
+        if (d?.num != null && d.num !== this.stats.watched) {
+          this.stats = { ...this.stats, watched: d.num }
           this.emit('stats', { ...this.stats })
         }
         continue
