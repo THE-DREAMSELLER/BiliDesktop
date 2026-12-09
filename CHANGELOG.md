@@ -7,6 +7,29 @@
 
 ---
 
+## [1.4.40] - 2026-12-09
+
+### 修复
+
+- **下载内容不完整**：视频流下载时给可读流挂了 `data` 监听器统计进度，导致流被切到流动模式、数据被监听器吃掉一部分，`pipeline` 只拿到残片。实测 34MB 的视频流只写入了约 3MB，合并出的 mp4 只有 15 秒（原视频 105 秒）
+  - 改用 `PassThrough` 插入管道统计字节数，让 `pipeline` 独占数据流
+  - 增加 `content-length` 完整性校验，不一致就删掉残缺文件并切换备用 CDN 重试，绝不把残片交给 ffmpeg
+  - 等文件流 `close` 事件后再取大小，避免读到未落盘的不完整尺寸
+- **下载面板显示已删除的文件**：用户在资源管理器删掉文件后，面板仍显示「已完成」，点「打开」毫无反应
+  - 新增 `missing` 状态，打开面板时校验文件是否还在磁盘上
+  - 显示「文件已丢失」与「清除记录」按钮
+- **下载进度数字倒退**：音频阶段上报进度时直接覆盖 `receivedBytes`，UI 上「已下载」会从 34MB 突然掉回 1.4MB
+  - 改为累加视频已完成字节数
+  - 完成后用最终文件真实大小覆盖统计值
+
+### 优化
+
+- 下载面板新增「清空已结束」按钮与进行中任务数角标
+- 已完成任务支持「移除记录」（不删除磁盘文件）
+- 任务列表排序调整：进行中的排前面，已结束的按标题排
+
+---
+
 ## [1.4.39] - 2026-12-09
 
 ### 移除
@@ -165,7 +188,8 @@
 
 ---
 
-[1.4.39]: https://github.com/THE-DREAMSELLER/BiliDesktop/compare/v1.4.38...v1.4.39
+[1.4.40]: https://github.com/THE-DREAMSELLER/BiliDesktop/compare/v1.4.39...v1.4.40
+https://github.com/THE-DREAMSELLER/BiliDesktop/compare/v1.4.38...v1.4.39
 [1.4.38]: https://github.com/THE-DREAMSELLER/BiliDesktop/compare/v1.4.37...v1.4.38
 [1.4.37]: https://github.com/THE-DREAMSELLER/BiliDesktop/compare/v1.4.36...v1.4.37
 [1.4.36]: https://github.com/THE-DREAMSELLER/BiliDesktop/compare/v1.4.35...v1.4.36

@@ -92,6 +92,9 @@ export const IPC = {
   DOWNLOAD_PROGRESS: 'download:progress',
   DOWNLOAD_CANCEL: 'download:cancel',
   DOWNLOAD_OPEN_DIR: 'download:open-dir',
+  DOWNLOAD_LIST: 'download:list',
+  DOWNLOAD_REMOVE: 'download:remove',
+  DOWNLOAD_CLEAR_FINISHED: 'download:clear-finished',
 
   // ---- 设置 ----
   SETTINGS_GET: 'settings:get',

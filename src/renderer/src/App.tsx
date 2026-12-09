@@ -140,6 +140,54 @@ function AppInner(): JSX.Element {
     return off
   }, [])
 
+  /* ---------- 下载任务列表（含文件存在性校验） ----------
+   * 打开下载面板时会重新拉一次：主进程顺带检查每个已完成任务的文件
+   * 是否还在磁盘上，不在就标成 missing。这样用户删了文件后能立刻看到
+   * 状态变化，而不是一直显示「已完成」。 */
+  const refreshDownloads = useCallback(async (): Promise<void> => {
+    try {
+      const list = unwrap(await window.bili.download.list())
+      const next: Record<string, DownloadTask> = {}
+      for (const t of list) next[t.id] = t
+      setDownloads(next)
+    } catch {
+      /* 拉取失败时保留现有列表 */
+    }
+  }, [])
+
+  const removeDownload = useCallback(
+    async (id: string): Promise<void> => {
+      try {
+        unwrap(await window.bili.download.remove(id))
+        setDownloads((prev) => {
+          const next = { ...prev }
+          delete next[id]
+          return next
+        })
+      } catch {
+        /* 忽略 */
+      }
+    },
+    []
+  )
+
+  const clearFinishedDownloads = useCallback(async (): Promise<void> => {
+    try {
+      unwrap(await window.bili.download.clearFinished())
+      setDownloads((prev) => {
+        const next: Record<string, DownloadTask> = {}
+        for (const [id, t] of Object.entries(prev)) {
+          if (t.status === 'queued' || t.status === 'downloading' || t.status === 'merging') {
+            next[id] = t
+          }
+        }
+        return next
+      })
+    } catch {
+      /* 忽略 */
+    }
+  }, [])
+
   /* ---------- 设置更新 ---------- */
   const updateSettings = useCallback(
     async (patch: Partial<AppSettings>): Promise<void> => {
@@ -215,9 +263,24 @@ function AppInner(): JSX.Element {
       },
       refreshUser,
       updateSettings,
-      toggleTheme
+      toggleTheme,
+      refreshDownloads,
+      removeDownload,
+      clearFinishedDownloads
     }),
-    [user, userLoading, settings, downloads, show, refreshUser, updateSettings, toggleTheme]
+    [
+      user,
+      userLoading,
+      settings,
+      downloads,
+      show,
+      refreshUser,
+      updateSettings,
+      toggleTheme,
+      refreshDownloads,
+      removeDownload,
+      clearFinishedDownloads
+    ]
   )
 
   return (

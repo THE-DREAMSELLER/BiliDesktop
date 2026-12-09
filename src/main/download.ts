@@ -8,7 +8,7 @@ import { createWriteStream, existsSync, mkdirSync, statSync, unlinkSync } from '
 import { createHash } from 'crypto'
 import { join } from 'path'
 import { spawn } from 'child_process'
-import { Readable } from 'stream'
+import { Readable, PassThrough } from 'stream'
 import { pipeline } from 'stream/promises'
 import { app } from 'electron'
 import type { DownloadTask, PlayInfo } from '../shared/types'
@@ -31,6 +31,52 @@ export function setProgressCallback(cb: ProgressCallback): void {
 
 export function getTasks(): DownloadTask[] {
   return [...tasks.values()]
+}
+
+/**
+ * 校验已完成任务的文件是否还在磁盘上。
+ *
+ * 用户在资源管理器里删掉下载的文件后，任务记录仍然留着，
+ * 面板会一直显示「已完成」，点「打开」却没反应 —— 很容易让人以为
+ * 是软件出了问题。这里把文件已不存在的任务标成 missing。
+ *
+ * 只检查 done 状态（其他状态本来就没有最终文件）。
+ */
+export function refreshTaskFiles(): DownloadTask[] {
+  for (const task of tasks.values()) {
+    if (task.status !== 'done' || !task.filePath) continue
+    let exists = false
+    try {
+      exists = existsSync(task.filePath)
+    } catch {
+      exists = false
+    }
+    if (!exists) {
+      task.status = 'missing'
+      task.error = '文件已被删除或移动'
+      onProgress({ ...task })
+    }
+  }
+  return [...tasks.values()]
+}
+
+/** 移除一条任务记录（不会删除磁盘文件） */
+export function removeTask(id: string): boolean {
+  if (active.has(id)) return false
+  return tasks.delete(id)
+}
+
+/** 清空所有已结束的任务记录 */
+export function clearFinishedTasks(): number {
+  let n = 0
+  for (const [id, task] of tasks) {
+    if (active.has(id)) continue
+    if (task.status === 'done' || task.status === 'error' || task.status === 'missing') {
+      tasks.delete(id)
+      n++
+    }
+  }
+  return n
 }
 
 /** 生成任务 ID */
@@ -73,16 +119,58 @@ async function downloadStream(
   let received = 0
 
   const out = createWriteStream(dest)
-  // 将 web ReadableStream 转为 Node 可读流
   const nodeStream = Readable.fromWeb(res.body as import('stream/web').ReadableStream)
 
-  nodeStream.on('data', (chunk: Buffer) => {
+  /* 进度统计必须用 pipeline 的 transform，不能直接给 nodeStream 挂 'data'。
+   *
+   * 原因：给可读流挂 'data' 监听器会把它切到「流动模式」，数据被监听器
+   * 消费掉一部分，pipeline 就只拿到剩下的部分 —— 写进文件的是残缺内容。
+   * 实测表现：34MB 的视频流最后只写入了约 3MB，合并出的 mp4 只有 15 秒。
+   *
+   * 正确做法：插一个 PassThrough 到管道里统计字节数，让 pipeline 独占数据流。
+   */
+  const counter = new PassThrough()
+  counter.on('data', (chunk: Buffer) => {
     received += chunk.length
     onChunk(received, total)
   })
 
-  await pipeline(nodeStream, out, { signal })
-  return statSync(dest).size
+  await pipeline(nodeStream, counter, out, { signal })
+
+  /* pipeline 的 resolve 只保证流已结束，不保证 fd 已 fsync 落盘。
+   * 等 'finish' 事件确保数据真正写完，再 statSync 才能拿到真实大小。 */
+  const size = await new Promise<number>((resolve, reject) => {
+    if (out.closed) {
+      try {
+        resolve(statSync(dest).size)
+      } catch (err) {
+        reject(err as Error)
+      }
+      return
+    }
+    out.once('close', () => {
+      try {
+        resolve(statSync(dest).size)
+      } catch (err) {
+        reject(err as Error)
+      }
+    })
+    out.once('error', reject)
+  })
+
+  /* 完整性校验：content-length 与实际写入不一致就报错。
+   * 宁可失败重试备用 CDN，也不要把残缺文件交给 ffmpeg —— 那会产出一个
+   * 「看起来成功、实际只有前 15 秒」的视频，用户完全无从察觉。 */
+  if (total > 0 && size !== total) {
+    try {
+      unlinkSync(dest)
+    } catch {
+      /* 忽略 */
+    }
+    throw new Error(`下载不完整：期望 ${total} 字节，实际 ${size} 字节`)
+  }
+
+  return size
 }
 
 /** 检测 ffmpeg 是否可用，返回其可执行路径（找不到返回 null） */
@@ -253,19 +341,24 @@ async function runDownload(
 
   let lastTick = Date.now()
   let lastBytes = 0
+  /* 已完成的流字节数。音频阶段上报进度时要把视频的大小累加进来，
+   * 否则 UI 上「已下载」会从 34MB 突然掉回 1.4MB，看着像倒退。 */
+  let videoDone = 0
+  let audioTotal = 0
 
-  const report = (received: number, total: number) => {
+  const report = (received: number, total: number): void => {
     const now = Date.now()
     // 节流：最多每 400ms 上报一次，避免 IPC 洪泛
     if (now - lastTick < 400 && received < total) return
     const dt = (now - lastTick) / 1000
-    task.receivedBytes = received
-    task.totalBytes = total
-    task.speed = dt > 0 ? (received - lastBytes) / dt : 0
+    const overall = videoDone + received
+    task.receivedBytes = overall
+    task.totalBytes = total + videoDone
+    task.speed = dt > 0 ? (overall - lastBytes) / dt : 0
     // 视频占总进度 90%，音频占 10%
     task.progress = total > 0 ? Math.min(90, (received / total) * 90) : 0
     lastTick = now
-    lastBytes = received
+    lastBytes = overall
     onProgress({ ...task })
   }
 
@@ -273,7 +366,7 @@ async function runDownload(
   let ok = false
   for (const url of [video.baseUrl, ...video.backupUrl]) {
     try {
-      await downloadStream(url, videoFile, controller.signal, report)
+      videoDone = await downloadStream(url, videoFile, controller.signal, report)
       ok = true
       break
     } catch (err) {
@@ -288,10 +381,11 @@ async function runDownload(
     ok = false
     for (const url of [audio.baseUrl, ...audio.backupUrl]) {
       try {
-        await downloadStream(url, audioFile, controller.signal, (r, t) => {
+        audioTotal = await downloadStream(url, audioFile, controller.signal, (r, t) => {
           const p = t > 0 ? 90 + Math.min(9, (r / t) * 9) : 90
           task.progress = p
-          task.receivedBytes = r
+          task.receivedBytes = videoDone + r
+          task.totalBytes = videoDone + t
           onProgress({ ...task })
         })
         ok = true
@@ -322,7 +416,20 @@ async function runDownload(
   } else {
     // 没有 ffmpeg：保留原始分离文件，提示用户
     task.filePath = videoFile
-    task.error = ffmpegReady ? undefined : '未检测到 ffmpeg，已保存分离的音视频文件（视频为 .m4s，可用播放器或 ffmpeg 手动合并）'
+    task.error = ffmpegReady
+      ? undefined
+      : '未检测到 ffmpeg，已保存分离的音视频文件（视频为 .m4s，可用播放器或 ffmpeg 手动合并）'
+  }
+
+  /* 用最终文件真实大小覆盖进度统计。
+   * 合并后的 mp4 与「视频流 + 音频流」之和略有差异（封装开销），
+   * 直接取 statSync 才和用户在资源管理器里看到的一致。 */
+  try {
+    const finalSize = statSync(task.filePath).size
+    task.receivedBytes = finalSize
+    task.totalBytes = finalSize
+  } catch {
+    /* 取不到就保留流字节数 */
   }
 
   task.status = 'done'

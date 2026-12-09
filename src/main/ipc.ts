@@ -8,7 +8,7 @@ import * as extras from './bili/extras'
 import * as user from './bili/user'
 import * as message from './bili/message'
 import { BiliApiError } from './bili/http'
-import { cancelDownload, startDownload } from './download'
+import { cancelDownload, startDownload, refreshTaskFiles, removeTask, clearFinishedTasks } from './download'
 import { getSettings, saveSettings } from './settings'
 import type { AppSettings } from '../shared/types'
 
@@ -301,6 +301,15 @@ export function registerIpcHandlers(getWindow: WindowGetter): void {
   )
 
   ipcMain.handle(IPC.DOWNLOAD_CANCEL, (_e, id: string) => safe(async () => cancelDownload(id)))
+
+  /* 列出任务时顺带校验文件是否还在。
+   * 用户在资源管理器里删了文件后打开下载面板，就能立刻看到状态变成「文件已丢失」，
+   * 而不是一直显示「已完成」。 */
+  ipcMain.handle(IPC.DOWNLOAD_LIST, () => safe(async () => refreshTaskFiles()))
+
+  ipcMain.handle(IPC.DOWNLOAD_REMOVE, (_e, id: string) => safe(async () => removeTask(id)))
+
+  ipcMain.handle(IPC.DOWNLOAD_CLEAR_FINISHED, () => safe(async () => clearFinishedTasks()))
 
   ipcMain.handle(IPC.DOWNLOAD_OPEN_DIR, (_e, filePath?: string) =>
     safe(async () => {

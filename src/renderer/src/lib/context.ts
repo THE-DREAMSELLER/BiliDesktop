@@ -19,6 +19,12 @@ export interface AppState {
   updateSettings: (patch: Partial<AppSettings>) => Promise<void>
   /** 切换主题（浅色/深色循环） */
   toggleTheme: () => void
+  /** 重新拉取下载列表（顺带校验文件是否还在磁盘上） */
+  refreshDownloads: () => Promise<void>
+  /** 移除一条下载记录（不删除磁盘文件） */
+  removeDownload: (id: string) => Promise<void>
+  /** 清空所有已结束的下载记录 */
+  clearFinishedDownloads: () => Promise<void>
 }
 
 export const AppContext = createContext<AppState | null>(null)

@@ -195,6 +195,9 @@ const api = {
       invoke<DownloadTask>(IPC.DOWNLOAD_START, params),
     cancel: (id: string) => invoke<boolean>(IPC.DOWNLOAD_CANCEL, id),
     openDir: (filePath?: string) => invoke<boolean>(IPC.DOWNLOAD_OPEN_DIR, filePath),
+    list: () => invoke<DownloadTask[]>(IPC.DOWNLOAD_LIST),
+    remove: (id: string) => invoke<boolean>(IPC.DOWNLOAD_REMOVE, id),
+    clearFinished: () => invoke<number>(IPC.DOWNLOAD_CLEAR_FINISHED),
     onProgress: (cb: (task: DownloadTask) => void): (() => void) => {
       const handler = (_e: Electron.IpcRendererEvent, task: DownloadTask): void => cb(task)
       ipcRenderer.on(IPC.DOWNLOAD_PROGRESS, handler)

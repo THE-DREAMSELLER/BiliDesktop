@@ -217,7 +217,12 @@ export interface DownloadTask {
   bvid: string
   cid: number
   quality: string
-  status: 'queued' | 'downloading' | 'merging' | 'done' | 'error'
+  /**
+   * missing：任务记录还在，但磁盘上的文件已被删除（用户手动删了文件）。
+   * 单独成一个状态，而不是直接移除记录 —— 让用户能看到「这里原本有个下载，
+   * 文件没了」，可以手动清掉这条记录，而不是莫名其妙消失。
+   */
+  status: 'queued' | 'downloading' | 'merging' | 'done' | 'error' | 'missing'
   progress: number
   receivedBytes: number
   totalBytes: number
