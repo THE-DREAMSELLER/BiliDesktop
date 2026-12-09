@@ -12,8 +12,8 @@
 
 ```bash
 # 克隆
-git clone https://github.com/<your-name>/bili-desktop.git
-cd bili-desktop
+git clone https://github.com/THE-DREAMSELLER/BiliDesktop.git
+cd BiliDesktop
 
 # 安装依赖（必须用 pnpm）
 pnpm install

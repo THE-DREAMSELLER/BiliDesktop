@@ -7,11 +7,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/OWNER/bili-desktop.git"
+    "url": "git+https://github.com/THE-DREAMSELLER/BiliDesktop.git"
   },
-  "homepage": "https://github.com/OWNER/bili-desktop#readme",
+  "homepage": "https://github.com/THE-DREAMSELLER/BiliDesktop#readme",
   "bugs": {
-    "url": "https://github.com/OWNER/bili-desktop/issues"
+    "url": "https://github.com/THE-DREAMSELLER/BiliDesktop/issues"
   },
   "keywords": [
     "bilibili",

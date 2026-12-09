@@ -165,16 +165,15 @@
 
 ---
 
-[1.4.39]: https://github.com/OWNER/bili-desktop/compare/v1.4.38...v1.4.39
-[1.4.39]: https://github.com/OWNER/bili-desktop/compare/v1.4.38...v1.4.39
-https://github.com/OWNER/bili-desktop/compare/v1.4.37...v1.4.38
-[1.4.37]: https://github.com/OWNER/bili-desktop/compare/v1.4.36...v1.4.37
-[1.4.36]: https://github.com/OWNER/bili-desktop/compare/v1.4.35...v1.4.36
-[1.4.35]: https://github.com/OWNER/bili-desktop/compare/v1.4.34...v1.4.35
-[1.4.34]: https://github.com/OWNER/bili-desktop/compare/v1.4.33...v1.4.34
-[1.4.33]: https://github.com/OWNER/bili-desktop/compare/v1.4.32...v1.4.33
-[1.4.32]: https://github.com/OWNER/bili-desktop/compare/v1.4.31...v1.4.32
-[1.4.31]: https://github.com/OWNER/bili-desktop/compare/v1.4.30...v1.4.31
-[1.4.30]: https://github.com/OWNER/bili-desktop/compare/v1.4.29...v1.4.30
-[1.4.29]: https://github.com/OWNER/bili-desktop/compare/v1.4.28...v1.4.29
-[1.4.28]: https://github.com/OWNER/bili-desktop/compare/v1.4.27...v1.4.28
+[1.4.39]: https://github.com/THE-DREAMSELLER/BiliDesktop/compare/v1.4.38...v1.4.39
+[1.4.38]: https://github.com/THE-DREAMSELLER/BiliDesktop/compare/v1.4.37...v1.4.38
+[1.4.37]: https://github.com/THE-DREAMSELLER/BiliDesktop/compare/v1.4.36...v1.4.37
+[1.4.36]: https://github.com/THE-DREAMSELLER/BiliDesktop/compare/v1.4.35...v1.4.36
+[1.4.35]: https://github.com/THE-DREAMSELLER/BiliDesktop/compare/v1.4.34...v1.4.35
+[1.4.34]: https://github.com/THE-DREAMSELLER/BiliDesktop/compare/v1.4.33...v1.4.34
+[1.4.33]: https://github.com/THE-DREAMSELLER/BiliDesktop/compare/v1.4.32...v1.4.33
+[1.4.32]: https://github.com/THE-DREAMSELLER/BiliDesktop/compare/v1.4.31...v1.4.32
+[1.4.31]: https://github.com/THE-DREAMSELLER/BiliDesktop/compare/v1.4.30...v1.4.31
+[1.4.30]: https://github.com/THE-DREAMSELLER/BiliDesktop/compare/v1.4.29...v1.4.30
+[1.4.29]: https://github.com/THE-DREAMSELLER/BiliDesktop/compare/v1.4.28...v1.4.29
+[1.4.28]: https://github.com/THE-DREAMSELLER/BiliDesktop/compare/v1.4.27...v1.4.28

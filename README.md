@@ -1,5 +1,11 @@
 # BiliDesktop · 第三方哔哩哔哩桌面客户端
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-fc8bab.svg)](LICENSE)
+[![Electron](https://img.shields.io/badge/Electron-33-47848F?logo=electron&logoColor=white)](https://www.electronjs.org/)
+[![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![Platform](https://img.shields.io/badge/Platform-Windows-0078D6?logo=windows&logoColor=white)](#)
+
 基于 **Electron + React + TypeScript** 构建的 B 站桌面客户端，采用 B 站标志性粉色主题，支持深色/浅色/跟随系统三种主题模式。
 
 > [!WARNING]
@@ -7,8 +13,22 @@
 
 ---
 
+## 下载安装
+
+前往 [**Releases**](../../releases/latest) 页面下载最新版本：
+
+| 文件 | 说明 |
+| --- | --- |
+| `BiliDesktop-x.y.z-setup.exe` | 安装版，支持自动更新与开始菜单快捷方式 |
+| `BiliDesktop-x.y.z-portable.exe` | 便携版，免安装，双击直接运行 |
+
+> 当前仅提供 Windows x64 构建。安装包未做代码签名，首次运行时 Windows SmartScreen 可能提示「未知发布者」，选择「更多信息 → 仍要运行」即可。
+
+---
+
 ## 目录
 
+- [下载安装](#下载安装)
 - [功能特性](#功能特性)
 - [快速开始](#快速开始)
 - [技术架构](#技术架构)
@@ -86,11 +106,15 @@
 - **pnpm** ≥ 8
 - Windows 10/11（当前仅提供 Windows 构建）
 
-### 安装依赖
+### 克隆与安装
 
 ```bash
+git clone https://github.com/THE-DREAMSELLER/BiliDesktop.git
+cd BiliDesktop
 pnpm install
 ```
+
+> **关于 ffmpeg**：视频下载后的音视频合并依赖 `ffmpeg`。该二进制约 63MB，未纳入版本管理。请自行下载 [ffmpeg](https://ffmpeg.org/download.html) 后放到 `resources/ffmpeg.exe`，或将 `ffmpeg` 加入系统 `PATH`。未安装时下载功能仍可用，但会保留分离的音视频文件并给出提示。
 
 ### 开发模式
 
