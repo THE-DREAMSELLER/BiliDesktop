@@ -82,6 +82,23 @@ export class DanmakuEngine {
   /** 循环是否在跑（用于 visibilitychange 暂停/恢复） */
   private running = false
 
+  /**
+   * 直播模式。
+   *
+   * 点播弹幕挂在视频时间轴上（按 d.time 排程），直播没有「时间轴」这个概念 ——
+   * 弹幕是实时推过来的，收到就该立刻从右往左飘。所以直播模式下：
+   *   - 不用 load() 排程，改用 pushLive() 直接塞进 active
+   *   - tick() 里不扫描 comments、不做 seek 重置，只用真实时间推进
+   *   - 不受 video.paused 影响（直播画面卡顿时弹幕也该继续走）
+   */
+  live = false
+
+  /** 直播模式下的时钟（毫秒），由渲染循环按真实时间累加 */
+  private liveClock = 0
+
+  /** 上一次画布的 CSS 宽度，用于检测尺寸变化 */
+  private lastWidth = 0
+
   /** 配置 */
   opacity = 0.9
   fontSizeScale = 1
@@ -113,12 +130,29 @@ export class DanmakuEngine {
     const canvas = this.canvas
     if (!canvas) return
     const rect = canvas.getBoundingClientRect()
+    const prevW = this.lastWidth
     this.dpr = window.devicePixelRatio || 1
     canvas.width = Math.floor(rect.width * this.dpr)
     canvas.height = Math.floor(rect.height * this.dpr)
     if (this.ctx) {
       this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
     }
+    this.lastWidth = rect.width
+
+    /* 尺寸变化（进/出全屏、窗口拉伸）后必须清掉正在飞的弹幕。
+     *
+     * 原因：每条弹幕的 x 是「按旧宽度算的像素坐标」，轨道 y 也是按旧
+     * 高度排的。宽度从 1051 变成 1707 后，旧弹幕的 x 仍停在 1000 左右，
+     * 于是全部挤在屏幕右侧；y 也可能超出新的显示区域。
+     * 表现就是「全屏后弹幕糊在右上角、互相重叠」。
+     *
+     * 直接清空比按比例重算更干净：旧弹幕本来就该在新布局下重新排。
+     */
+    if (prevW && Math.abs(prevW - rect.width) > 1) {
+      this.active = []
+      this.liveClock = 0
+    }
+
     this.resetLanes()
   }
 
@@ -196,6 +230,14 @@ export class DanmakuEngine {
     const canvas = this.canvas
     if (!ctx || !canvas) return
 
+    /* 直播模式：没有时间轴，只按真实时间推进已存在的弹幕。
+     * 不碰 comments / cursor / seek 重置那套排程逻辑。 */
+    if (this.live) {
+      this.liveClock += deltaMs
+      this.tickLive(deltaMs)
+      return
+    }
+
     const timeMs = timeSec * 1000
     const w = canvas.clientWidth
     const h = canvas.clientHeight
@@ -270,6 +312,126 @@ export class DanmakuEngine {
       ctx.strokeText(c.text, x, a.y)
       ctx.fillStyle = c.color
       ctx.fillText(c.text, x, a.y)
+    }
+    ctx.globalAlpha = 1
+  }
+
+  /* ==================== 直播模式 ==================== */
+
+  /**
+   * 实时推入一条直播弹幕。
+   *
+   * 直播弹幕是「到达即显示」，不排程、不排队，收到就让它从右往左飘。
+   * 轨道全满时直接丢弃（和 B 站行为一致）—— 宁可少显示几条，
+   * 也不要为了塞进去而让画面糊成一片。
+   *
+   * @param text  弹幕文本
+   * @param color 颜色（CSS 色值，如 #ffffff）
+   * @param opts  可选：字号倍率等
+   */
+  pushLive(text: string, color = '#ffffff', opts?: { sizeScale?: number }): void {
+    const ctx = this.ctx
+    const canvas = this.canvas
+    if (!ctx || !canvas || !text) return
+    /* 过长的文本截断。
+     * 直播弹幕里偶尔有整段小作文，一条就能横跨整个屏幕、
+     * 把好几条轨道同时占住，视觉上非常堵。截到 45 字以内。 */
+    const shown = text.length > 45 ? `${text.slice(0, 45)}…` : text
+
+    /* 字号按画布宽度自适应。
+     *
+     * 点播播放器通常 1000px 以上宽度，25px 字号刚好；直播页右侧有
+     * 弹幕栏，播放区可能只有 600 多像素，此时 25px 会显得过大。
+     * 按宽度等比缩放，保证任何尺寸下弹幕与画面的比例都接近 B 站网页版。 */
+    const viewWidth = canvas.clientWidth
+    const viewHeight = canvas.clientHeight
+    const baseScale = Math.min(1, Math.max(0.6, viewWidth / 1000))
+    const size = Math.round(25 * this.fontSizeScale * baseScale * (opts?.sizeScale ?? 1))
+    ctx.font = `bold ${size}px ${FONT_FAMILY}`
+    const width = ctx.measureText(shown).width
+
+    /* 轨道几何在这里现算，而不是复用 resetLanes()。
+     *
+     * 原因：resetLanes 里的轨道高度是写死的 32px，而这里字号会随
+     * 画布宽度缩放。字号变小后仍按 32px 排轨道，弹幕之间会空出很大
+     * 间隙；字号变大则会重叠。统一用「字号 + 8px 行距」，
+     * 保证任何缩放下行距都和文字匹配。 */
+    const laneHeight = size + 8
+    const laneCount = Math.max(1, Math.floor((viewHeight * this.displayArea) / laneHeight))
+
+    /* 轨道占用表按需扩展/收缩，和当前几何保持一致 */
+    while (this.laneFreeAt.length < laneCount) this.laneFreeAt.push(-1)
+    if (this.laneFreeAt.length > laneCount) this.laneFreeAt.length = laneCount
+
+    // 找最早可用的轨道
+    let lane = 0
+    let best = Infinity
+    for (let i = 0; i < laneCount; i++) {
+      if (this.laneFreeAt[i] < best) {
+        best = this.laneFreeAt[i]
+        lane = i
+      }
+    }
+    /* 密度闸门。
+     *
+     * 热门直播间每秒几十条弹幕，如果来者不拒，十几条轨道会在 1 秒内
+     * 全部占满，屏幕糊成一片、完全看不到直播画面。B 站网页版在密集
+     * 时同样会丢弃，宁可少显示也不要糊屏。
+     *
+     * 阈值 2600ms：等这么久才有空轨道，说明当前密度已经饱和。
+     */
+    if (best > this.liveClock + 2600) return
+    /* 同屏硬上限：按轨道数收口，最多占满一轮再加少量余量。
+     * 用 laneCount 推导而不是写死 40 —— 小窗口下轨道本来就少，
+     * 写死大数字会允许严重重叠。 */
+    const maxActive = Math.max(8, laneCount * 2)
+    if (this.active.length >= maxActive) return
+
+    const travel = viewWidth + width
+    const pxPerMs = travel / (9000 / this.speed)
+
+    this.active.push({
+      comment: { text: shown, time: 0, mode: 1, color, size, width },
+      startTime: this.liveClock,
+      y: lane * laneHeight + 6,
+      x: viewWidth,
+      lane,
+      fixed: false,
+      pxPerMs
+    })
+    this.laneFreeAt[lane] = this.liveClock + width / pxPerMs + 150
+  }
+
+  /** 直播模式的绘制：推进位置 + 画出来 */
+  private tickLive(deltaMs: number): void {
+    const ctx = this.ctx
+    const canvas = this.canvas
+    if (!ctx || !canvas) return
+
+    const w = canvas.clientWidth
+    const h = canvas.clientHeight
+    const dt = deltaMs * this.speed
+
+    const active = this.active
+    for (let i = active.length - 1; i >= 0; i--) {
+      const a = active[i]
+      a.x -= (a.pxPerMs ?? ROLL_SPEED) * dt
+      // 完全移出左侧就回收
+      if (a.x + a.comment.width < 0) active.splice(i, 1)
+    }
+
+    ctx.clearRect(0, 0, w, h)
+    ctx.globalAlpha = this.opacity
+    ctx.textBaseline = 'top'
+    ctx.lineJoin = 'round'
+    for (const a of active) {
+      const c = a.comment
+      ctx.font = `bold ${c.size}px ${FONT_FAMILY}`
+      ctx.lineWidth = 3
+      ctx.strokeStyle = 'rgba(0,0,0,0.75)'
+      ctx.strokeText(c.text, a.x, a.y)
+      ctx.fillStyle = c.color
+      ctx.fillText(c.text, a.x, a.y)
     }
     ctx.globalAlpha = 1
   }
@@ -368,6 +530,18 @@ export class DanmakuEngine {
       if (!this.running) return
       const delta = Math.min(100, now - prev)
       prev = now
+      /* 直播模式：不跟 video 的播放状态走。
+       * 直播画面偶尔会卡缓冲，但弹幕不该跟着停 —— B 站网页版也是
+       * 弹幕照常飘。只保留「页面隐藏时暂停」，省电。 */
+      if (this.live) {
+        if (document.hidden) {
+          this.rafId = requestAnimationFrame(loop)
+          return
+        }
+        this.tick(0, delta)
+        this.rafId = requestAnimationFrame(loop)
+        return
+      }
       const video = this.findVideo()
       const t = video?.currentTime ?? this.lastTime / 1000
       // 视频暂停 / 页面隐藏时不让弹幕继续滚动

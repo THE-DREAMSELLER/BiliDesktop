@@ -354,7 +354,9 @@ export function registerIpcHandlers(getWindow: WindowGetter): void {
 
   ipcMain.handle(IPC.LIVE_ANCHOR, (_e, uid: number) => safe(() => live.fetchLiveAnchor(uid)))
 
-  ipcMain.handle(IPC.LIVE_PLAY, (_e, roomId: number) => safe(() => live.fetchLivePlayUrl(roomId)))
+  ipcMain.handle(IPC.LIVE_PLAY, (_e, roomId: number, qn?: number) =>
+    safe(() => live.fetchLivePlayUrl(roomId, qn))
+  )
 
   /* 弹幕连接：主进程持有 WebSocket，解析后把统一结构推给渲染进程。
    * 这样做的好处是解压（zlib/brotli）和二进制解析不用在渲染进程做，

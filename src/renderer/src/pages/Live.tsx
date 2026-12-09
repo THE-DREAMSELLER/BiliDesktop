@@ -9,11 +9,12 @@
  * 而且页面切走时渲染进程会被节流，容易掉线。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import Hls from 'hls.js'
 import { useSearchParams } from 'react-router-dom'
 import { useApp } from '../lib/context'
 import { formatCount } from '../lib/format'
 import { Spinner, GridSkeleton } from '../components/ui'
+import { LivePlayer } from '../components/LivePlayer'
+import type { LivePlayerHandle } from '../components/LivePlayer'
 import styles from './Live.module.css'
 import type { LiveArea, LiveRoom, LivePlayInfo, LiveDanmuMsg, LiveRoomStats } from '../../../shared/types'
 
@@ -73,9 +74,9 @@ export function LivePage(): JSX.Element {
   const [compact, setCompact] = useState(true)
   const [input, setInput] = useState('')
 
-  const videoRef = useRef<HTMLVideoElement | null>(null)
-  const hlsRef = useRef<Hls | null>(null)
   const listRef = useRef<HTMLDivElement | null>(null)
+  /* 直播播放器实例句柄：用来往画面上推实时弹幕 */
+  const playerRef = useRef<LivePlayerHandle | null>(null)
 
   /* ================= 加载分区 ================= */
   useEffect(() => {
@@ -188,68 +189,30 @@ export function LivePage(): JSX.Element {
     [setParams]
   )
 
+  /* ================= 切换画质 ================= */
+  const [qualitySwitching, setQualitySwitching] = useState(false)
+  const handleQualityChange = useCallback(
+    async (qn: number) => {
+      if (!playingRoom || qualitySwitching) return
+      setQualitySwitching(true)
+      try {
+        const play = unwrap(await window.bili.live.play(playingRoom, qn))
+        setPlayInfo(play)
+      } catch (err) {
+        toast((err as Error).message || '切换画质失败', 'error')
+      } finally {
+        setQualitySwitching(false)
+      }
+    },
+    [playingRoom, qualitySwitching, toast]
+  )
+
   // URL 里带 room 参数时自动打开
   useEffect(() => {
     if (roomIdFromUrl > 0) void openRoom(roomIdFromUrl)
     // 只在首次挂载时按 URL 打开
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-
-  /* ================= HLS 播放 ================= */
-  useEffect(() => {
-    const video = videoRef.current
-    if (!video || !playInfo) return
-
-    // 清理上一个实例
-    if (hlsRef.current) {
-      hlsRef.current.destroy()
-      hlsRef.current = null
-    }
-
-    if (playInfo.type === 'hls' && Hls.isSupported()) {
-      const hls = new Hls({
-        // 直播场景：尽量贴近直播边缘，减少延迟
-        liveSyncDurationCount: 3,
-        liveMaxLatencyDurationCount: 10,
-        maxBufferLength: 30,
-        enableWorker: true,
-        lowLatencyMode: true
-      })
-      hlsRef.current = hls
-      hls.loadSource(playInfo.url)
-      hls.attachMedia(video)
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        void video.play().catch(() => {
-          /* 自动播放被拦时静默 */
-        })
-      })
-      hls.on(Hls.Events.ERROR, (_e, data) => {
-        if (data.fatal) {
-          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-            // 直播断流很常见，先尝试恢复
-            hls.startLoad()
-          } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-            hls.recoverMediaError()
-          } else {
-            setPlayError('直播流加载失败，可能已下播')
-          }
-        }
-      })
-    } else {
-      // FLV 或浏览器原生支持
-      video.src = playInfo.url
-      void video.play().catch(() => {
-        /* 忽略 */
-      })
-    }
-
-    return () => {
-      if (hlsRef.current) {
-        hlsRef.current.destroy()
-        hlsRef.current = null
-      }
-    }
-  }, [playInfo])
 
   /* ================= 弹幕订阅 ================= */
   useEffect(() => {
@@ -273,6 +236,12 @@ export function LivePage(): JSX.Element {
         const next = [...prev, msg]
         return next.length > MAX_DANMAKU ? next.slice(next.length - MAX_DANMAKU) : next
       })
+      /* 同时推到画面上飘过 —— 和 B 站网页版一致。
+       * 只飘普通弹幕；礼物/上舰/进场这些在侧栏看就够了，
+       * 全飘出来会盖住画面。 */
+      if (msg.type === 'danmaku' && msg.text) {
+        playerRef.current?.pushDanmaku(msg.text, colorOf(msg.color), 1)
+      }
     })
 
     const offStats = window.bili.live.onStats(({ roomId, stats: s }) => {
@@ -309,10 +278,6 @@ export function LivePage(): JSX.Element {
     setPlayError('')
     setMessages([])
     setParams({}, { replace: true })
-    if (hlsRef.current) {
-      hlsRef.current.destroy()
-      hlsRef.current = null
-    }
   }
 
   /* ================= 分区切换 ================= */
@@ -354,31 +319,18 @@ export function LivePage(): JSX.Element {
 
         <div className={styles.playerBody}>
           <div className={styles.videoSide}>
-            <div className={styles.videoWrap}>
-              {playError ? (
-                <div className={styles.videoError}>
-                  <div className={styles.errorIcon}>⚠️</div>
-                  <p>{playError}</p>
-                  <button className={styles.retryBtn} onClick={() => void openRoom(playingRoom)}>
-                    重试
-                  </button>
-                </div>
-              ) : !playInfo ? (
-                <div className={styles.videoLoading}>
-                  <Spinner />
-                  <p>正在连接直播流…</p>
-                </div>
-              ) : (
-                <video
-                  ref={videoRef}
-                  className={styles.video}
-                  controls
-                  playsInline
-                  autoPlay
-                  muted={false}
-                />
-              )}
-            </div>
+            <LivePlayer
+              playInfo={playInfo}
+              loading={!playInfo && !playError}
+              error={playError}
+              danmakuEnabled={danmakuOn}
+              onReady={(h) => {
+                playerRef.current = h
+              }}
+              onRetry={() => void openRoom(playingRoom)}
+              onQualityChange={(qn) => void handleQualityChange(qn)}
+              qualitySwitching={qualitySwitching}
+            />
 
             {roomMeta && (
               <div className={styles.roomInfo}>

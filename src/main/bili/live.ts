@@ -235,14 +235,19 @@ interface RawPlayInfo {
  *
  * 注意 url_info 里的 host 和 base_url 要拼起来才是完整地址，
  * 且必须带上 extra 查询串（内含鉴权参数），否则 403。
+ *
+ * @param qn 指定清晰度。不传或传 10000（原画）时按最高可用处理。
+ *           指定了但该清晰度不存在时，自动退回最高可用清晰度 ——
+ *           因为 B 站给每个房间返回的 accept_qn 集合不一样
+ *           （有的房间没有原画，有的没有蓝光），硬要一个不存在的会拿不到流。
  */
-export async function fetchLivePlayUrl(roomId: number): Promise<LivePlayInfo> {
+export async function fetchLivePlayUrl(roomId: number, qn?: number): Promise<LivePlayInfo> {
   const qs = new URLSearchParams({
     room_id: String(roomId),
     protocol: '0,1', // 0=http_stream(flv) 1=http_hls(m3u8)
     format: '0,1,2',
     codec: '0,1',
-    qn: '10000',
+    qn: String(qn && qn > 0 ? qn : 10000),
     platform: 'web',
     ptype: '8',
     dolby: '5',
@@ -260,54 +265,75 @@ export async function fetchLivePlayUrl(roomId: number): Promise<LivePlayInfo> {
   const streams = data.playurl_info?.playurl?.stream ?? []
   const qnDesc = data.playurl_info?.playurl?.g_qn_desc ?? []
 
-  /** 从流里拼出可用地址 */
+  /* 收集「这个房间真实可用的清晰度」。
+   *
+   * g_qn_desc 只是清晰度字典（平台支持哪些），不代表这个房间真的推了这些档。
+   * 真正可用的是各 codec 的 accept_qn —— 那才是主播实际推流覆盖到的集合。
+   * 画质切换菜单必须按 accept_qn 生成，否则会出现「菜单里有 4K，
+   * 选了却播不出」的情况。 */
+  const availableQn = new Set<number>()
+  for (const s of streams) {
+    for (const f of s.format ?? []) {
+      for (const c of f.codec ?? []) {
+        for (const q of c.accept_qn ?? []) availableQn.add(q)
+        if (c.current_qn) availableQn.add(c.current_qn)
+      }
+    }
+  }
+
+  /** 从流里拼出可用地址。preferQn 命中就用它，否则取该 codec 的默认档 */
   const buildUrl = (
-    stream: (typeof streams)[number]
+    stream: (typeof streams)[number],
+    preferQn?: number
   ): { url: string; qn: number; codec: string } | null => {
+    /* 先在整条流里找有没有精确匹配 preferQn 的 codec。
+     * 找不到就退回第一个可用 codec（保证总能播出画面）。 */
+    let fallback: { url: string; qn: number; codec: string } | null = null
     for (const fmt of stream.format ?? []) {
       for (const c of fmt.codec ?? []) {
         const info = c.url_info?.[0]
         if (!info) continue
-        return {
+        const candidate = {
           url: `${info.host}${c.base_url}${info.extra}`,
           qn: c.current_qn,
           codec: c.codec_name
         }
+        if (!fallback) fallback = candidate
+        if (preferQn && c.current_qn === preferQn) return candidate
       }
     }
-    return null
+    return fallback
   }
+
+  const buildResult = (
+    built: { url: string; qn: number; codec: string },
+    type: 'hls' | 'flv'
+  ): LivePlayInfo => ({
+    url: built.url,
+    type,
+    quality: qnDesc.find((q) => q.qn === built.qn)?.desc ?? `qn${built.qn}`,
+    /* 按清晰度从高到低排序，和播放器里的画质菜单一致。
+     * 只保留 accept_qn 里真实存在的档位。 */
+    qualityDesc: qnDesc
+      .filter((q) => availableQn.has(q.qn))
+      .map((q) => ({ qn: q.qn, desc: q.desc }))
+      .sort((a, b) => b.qn - a.qn),
+    codec: built.codec,
+    liveStatus: data.live_status
+  })
 
   // 先找 HLS
   const hlsStream = streams.find((s) => s.protocol_name === 'http_hls')
   if (hlsStream) {
-    const built = buildUrl(hlsStream)
-    if (built) {
-      return {
-        url: built.url,
-        type: 'hls',
-        quality: qnDesc.find((q) => q.qn === built.qn)?.desc ?? `qn${built.qn}`,
-        qualityDesc: qnDesc.map((q) => ({ qn: q.qn, desc: q.desc })),
-        codec: built.codec,
-        liveStatus: data.live_status
-      }
-    }
+    const built = buildUrl(hlsStream, qn)
+    if (built) return buildResult(built, 'hls')
   }
 
   // 退回 FLV
   const flvStream = streams.find((s) => s.protocol_name === 'http_stream')
   if (flvStream) {
-    const built = buildUrl(flvStream)
-    if (built) {
-      return {
-        url: built.url,
-        type: 'flv',
-        quality: qnDesc.find((q) => q.qn === built.qn)?.desc ?? `qn${built.qn}`,
-        qualityDesc: qnDesc.map((q) => ({ qn: q.qn, desc: q.desc })),
-        codec: built.codec,
-        liveStatus: data.live_status
-      }
-    }
+    const built = buildUrl(flvStream, qn)
+    if (built) return buildResult(built, 'flv')
   }
 
   throw new Error('该直播间暂无可用直播流（可能已下播）')

@@ -1,0 +1,379 @@
+/**
+ * 直播播放器。
+ *
+ * 和点播的 Player 是两套东西：直播没有进度条/倍速/选集，但有画质切换、
+ * 弹幕飘屏、全屏。所以没有复用 Player，而是单独写一个更轻的播放器 ——
+ * 把点播那套 2700 行的逻辑套过来反而会带进一堆直播用不到的负担。
+ *
+ * 关键设计：
+ *  - 弹幕画布叠在 <video> 上方（absolute），全屏时整个容器进全屏，
+ *    画布跟着进去，弹幕自然就在全屏画面里飘
+ *  - 控制栏鼠标静止 2.5 秒后淡出，和主流播放器一致
+ *  - 画质切换重新拉流，但保持播放位置（直播是「跳到最新」）
+ */
+import { useCallback, useEffect, useRef, useState } from 'react'
+import Hls from 'hls.js'
+import { DanmakuEngine } from '../lib/danmaku'
+import type { LivePlayInfo } from '../../../shared/types'
+import styles from './LivePlayer.module.css'
+
+export interface LivePlayerHandle {
+  /** 推一条实时弹幕到画面上 */
+  pushDanmaku: (text: string, color?: string, sizeScale?: number) => void
+  /** 清空画面上的弹幕 */
+  clearDanmaku: () => void
+}
+
+interface Props {
+  playInfo: LivePlayInfo | null
+  loading: boolean
+  error: string
+  danmakuEnabled: boolean
+  /** 播放器实例方法（父组件通过 ref 推弹幕） */
+  onReady?: (handle: LivePlayerHandle) => void
+  onRetry?: () => void
+  /** 切换画质 */
+  onQualityChange?: (qn: number) => void
+  qualitySwitching?: boolean
+}
+
+export function LivePlayer({
+  playInfo,
+  loading,
+  error,
+  danmakuEnabled,
+  onReady,
+  onRetry,
+  onQualityChange,
+  qualitySwitching
+}: Props): JSX.Element {
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const wrapRef = useRef<HTMLDivElement | null>(null)
+  const hlsRef = useRef<Hls | null>(null)
+  const engineRef = useRef<DanmakuEngine | null>(null)
+
+  const [playing, setPlaying] = useState(false)
+  const [muted, setMuted] = useState(false)
+  const [volume, setVolume] = useState(0.8)
+  const [fullscreen, setFullscreen] = useState(false)
+  const [showControls, setShowControls] = useState(true)
+  const [showQuality, setShowQuality] = useState(false)
+  const [waiting, setWaiting] = useState(false)
+
+  const hideTimerRef = useRef<number | null>(null)
+  const volumeRef = useRef(0.8)
+
+  /* ================= 弹幕引擎 ================= */
+  useEffect(() => {
+    const engine = new DanmakuEngine()
+    engine.live = true
+    /* 直播弹幕透明度比点播略低。
+     * 点播是「看视频顺便看弹幕」，直播常常是「看画面里的操作细节」，
+     * 弹幕太实会挡住关键信息。0.85 既能看清又不压画面。 */
+    engine.opacity = 0.85
+    /* 弹幕只占画面上部 60%，下半部留干净 —— 直播画面下半部往往是
+     * 技能栏/血条/聊天框，盖住反而碍事。 */
+    engine.displayArea = 0.6
+    engineRef.current = engine
+    return () => {
+      engine.stop()
+      engineRef.current = null
+    }
+  }, [])
+
+  /* 画布绑定 + 尺寸跟踪 */
+  useEffect(() => {
+    const engine = engineRef.current
+    const canvas = canvasRef.current
+    if (!engine || !canvas) return
+    engine.setCanvas(canvas)
+    const handleResize = (): void => engine.resize()
+    window.addEventListener('resize', handleResize)
+    requestAnimationFrame(() => engine.resize())
+    let ro: ResizeObserver | null = null
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(() => engine.resize())
+      ro.observe(canvas)
+    }
+    return () => {
+      window.removeEventListener('resize', handleResize)
+      ro?.disconnect()
+    }
+  }, [])
+
+  /* 弹幕开关 */
+  useEffect(() => {
+    const engine = engineRef.current
+    if (!engine) return
+    if (danmakuEnabled) engine.start()
+    else {
+      engine.stop()
+      engine.clear()
+    }
+    return () => engine.stop()
+  }, [danmakuEnabled])
+
+  /* 向父组件暴露推弹幕的能力 */
+  useEffect(() => {
+    if (!onReady) return
+    onReady({
+      pushDanmaku: (text, color, sizeScale) => {
+        engineRef.current?.pushLive(text, color ?? '#ffffff', { sizeScale })
+      },
+      clearDanmaku: () => engineRef.current?.clear()
+    })
+  }, [onReady])
+
+  /* ================= HLS 拉流 ================= */
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video || !playInfo) return
+
+    setWaiting(true)
+    if (hlsRef.current) {
+      hlsRef.current.destroy()
+      hlsRef.current = null
+    }
+
+    if (playInfo.type === 'hls' && Hls.isSupported()) {
+      const hls = new Hls({
+        // 直播场景：贴近直播边缘，减少延迟
+        liveSyncDurationCount: 3,
+        liveMaxLatencyDurationCount: 10,
+        maxBufferLength: 30,
+        enableWorker: true,
+        lowLatencyMode: true
+      })
+      hlsRef.current = hls
+      hls.loadSource(playInfo.url)
+      hls.attachMedia(video)
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        void video.play().catch(() => {
+          /* 自动播放被拦时静默，用户点一下播放即可 */
+        })
+      })
+      hls.on(Hls.Events.ERROR, (_e, data) => {
+        if (!data.fatal) return
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad()
+        else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError()
+      })
+    } else {
+      video.src = playInfo.url
+      void video.play().catch(() => {})
+    }
+
+    return () => {
+      if (hlsRef.current) {
+        hlsRef.current.destroy()
+        hlsRef.current = null
+      }
+    }
+  }, [playInfo])
+
+  /* 音量同步 */
+  useEffect(() => {
+    const v = videoRef.current
+    if (!v) return
+    v.volume = volume
+    v.muted = muted
+    volumeRef.current = volume
+  }, [volume, muted])
+
+  /* ================= 全屏 ================= */
+  useEffect(() => {
+    const handler = (): void => setFullscreen(Boolean(document.fullscreenElement))
+    document.addEventListener('fullscreenchange', handler)
+    return () => document.removeEventListener('fullscreenchange', handler)
+  }, [])
+
+  const toggleFullscreen = useCallback(async (): Promise<void> => {
+    const el = wrapRef.current
+    if (!el) return
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen()
+      else await el.requestFullscreen()
+    } catch {
+      /* 全屏被拒时忽略 */
+    }
+  }, [])
+
+  const togglePlay = useCallback((): void => {
+    const v = videoRef.current
+    if (!v) return
+    if (v.paused) void v.play().catch(() => {})
+    else v.pause()
+  }, [])
+
+  /* ================= 控制栏自动隐藏 ================= */
+  const bumpControls = useCallback((): void => {
+    setShowControls(true)
+    if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current)
+    hideTimerRef.current = window.setTimeout(() => {
+      // 画质菜单开着、或鼠标在控制栏上时不要隐藏
+      setShowQuality((q) => {
+        if (!q) setShowControls(false)
+        return q
+      })
+    }, 2500)
+  }, [])
+
+  useEffect(() => {
+    bumpControls()
+    return () => {
+      if (hideTimerRef.current) window.clearTimeout(hideTimerRef.current)
+    }
+  }, [bumpControls])
+
+  const qualities = playInfo?.qualityDesc ?? []
+  const currentQn = qualities.find((q) => q.desc === playInfo?.quality)?.qn
+
+  return (
+    <div
+      ref={wrapRef}
+      className={`${styles.wrap} ${showControls ? '' : styles.hideCursor}`}
+      onMouseMove={bumpControls}
+      onMouseLeave={() => setShowControls(false)}
+    >
+      <video
+        ref={videoRef}
+        className={styles.video}
+        playsInline
+        autoPlay
+        onClick={togglePlay}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+        onWaiting={() => setWaiting(true)}
+        onPlaying={() => setWaiting(false)}
+        onCanPlay={() => setWaiting(false)}
+        onDoubleClick={() => void toggleFullscreen()}
+      />
+
+      {/* 弹幕画布：叠在视频上方，pointer-events: none 不挡点击 */}
+      <canvas ref={canvasRef} className={styles.danmakuCanvas} />
+
+      {/* 加载 / 错误遮罩 */}
+      {(loading || qualitySwitching) && (
+        <div className={styles.overlay}>
+          <div className={styles.spinner} />
+          <p>{qualitySwitching ? '正在切换画质…' : '正在连接直播流…'}</p>
+        </div>
+      )}
+      {!loading && !qualitySwitching && error && (
+        <div className={styles.overlay}>
+          <div className={styles.errIcon}>⚠️</div>
+          <p>{error}</p>
+          {onRetry && (
+            <button className={styles.retryBtn} onClick={onRetry}>
+              重试
+            </button>
+          )}
+        </div>
+      )}
+      {!loading && !error && waiting && (
+        <div className={styles.buffering}>
+          <div className={styles.spinner} />
+        </div>
+      )}
+
+      {/* 控制栏 */}
+      <div className={`${styles.controls} ${showControls ? styles.controlsShow : ''}`}>
+        <button className={styles.iconBtn} onClick={togglePlay} title={playing ? '暂停' : '播放'}>
+          {playing ? (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+              <rect x="6" y="4" width="4" height="16" rx="1" />
+              <rect x="14" y="4" width="4" height="16" rx="1" />
+            </svg>
+          ) : (
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M8 5v14l11-7z" />
+            </svg>
+          )}
+        </button>
+
+        <div className={styles.liveTag}>
+          <span className={styles.liveDot} />
+          直播中
+        </div>
+
+        <div className={styles.spacer} />
+
+        {/* 音量 */}
+        <div className={styles.volumeBox}>
+          <button
+            className={styles.iconBtn}
+            onClick={() => setMuted((m) => !m)}
+            title={muted ? '取消静音' : '静音'}
+          >
+            {muted || volume === 0 ? (
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3l3.5 3.5-1.5 1.5L15 13.5 11.5 17 10 15.5 13.5 12 10 8.5 11.5 7 15 10.5 18.5 7 20 8.5 16.5 12z" />
+              </svg>
+            ) : (
+              <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M3 9v6h4l5 5V4L7 9H3zm13 3a4 4 0 0 0-2-3.46v6.92A4 4 0 0 0 16 12zm-2-7.7v2.06a6 6 0 0 1 0 11.28v2.06a8 8 0 0 0 0-15.4z" />
+              </svg>
+            )}
+          </button>
+          <input
+            type="range"
+            className={styles.volumeSlider}
+            min={0}
+            max={1}
+            step={0.05}
+            value={muted ? 0 : volume}
+            onChange={(e) => {
+              const v = Number(e.target.value)
+              setVolume(v)
+              setMuted(v === 0)
+            }}
+          />
+        </div>
+
+        {/* 画质 */}
+        {qualities.length > 0 && (
+          <div className={styles.qualityBox}>
+            <button
+              className={styles.textBtn}
+              onClick={() => setShowQuality((q) => !q)}
+              onMouseEnter={() => bumpControls()}
+            >
+              {playInfo?.quality ?? '画质'}
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M7 10l5 5 5-5z" />
+              </svg>
+            </button>
+            {showQuality && (
+              <div className={styles.qualityMenu}>
+                {qualities.map((q) => (
+                  <button
+                    key={q.qn}
+                    className={`${styles.qualityItem} ${q.qn === currentQn ? styles.qualityActive : ''}`}
+                    onClick={() => {
+                      setShowQuality(false)
+                      onQualityChange?.(q.qn)
+                    }}
+                  >
+                    {q.desc}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <button className={styles.iconBtn} onClick={() => void toggleFullscreen()} title="全屏">
+          {fullscreen ? (
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z" />
+            </svg>
+          ) : (
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z" />
+            </svg>
+          )}
+        </button>
+      </div>
+    </div>
+  )
+}

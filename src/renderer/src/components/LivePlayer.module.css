@@ -1,0 +1,268 @@
+/**
+ * 直播播放器样式。
+ *
+ * 视觉上对齐点播 Player：深色控制栏、粉色高亮、圆角、同一套缓动曲线。
+ * 全屏时 :fullscreen 伪类会把容器撑满，画布和视频一起进全屏，
+ * 弹幕因此也能在全屏画面里飘。
+ */
+
+.wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+/* 全屏时去掉圆角，铺满屏幕 */
+.wrap:fullscreen {
+  aspect-ratio: auto;
+  width: 100vw;
+  height: 100vh;
+  border-radius: 0;
+}
+
+.hideCursor {
+  cursor: none;
+}
+
+.video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  background: #000;
+  object-fit: contain;
+}
+
+/* 弹幕画布铺满播放器，不吃鼠标事件 */
+.danmakuCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* ================= 加载 / 错误遮罩 ================= */
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 13.5px;
+  background: rgba(10, 10, 12, 0.92);
+  z-index: 3;
+}
+
+.errIcon {
+  font-size: 34px;
+}
+
+.retryBtn {
+  padding: 7px 22px;
+  font-size: 13px;
+  color: #fff;
+  background: var(--pink);
+  border-radius: 999px;
+  transition: background-color var(--dur-fast) var(--ease-standard);
+}
+
+.retryBtn:hover {
+  background: var(--pink-hover);
+}
+
+/* 缓冲中的小转圈，不遮挡画面 */
+.buffering {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.spinner {
+  width: 30px;
+  height: 30px;
+  border: 3px solid rgba(255, 255, 255, 0.2);
+  border-top-color: var(--pink);
+  border-radius: 50%;
+  animation: liveSpin 0.8s linear infinite;
+}
+
+@keyframes liveSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ================= 控制栏 ================= */
+.controls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.78), rgba(0, 0, 0, 0));
+  opacity: 0;
+  transform: translateY(6px);
+  transition:
+    opacity var(--dur-fast) var(--ease-standard),
+    transform var(--dur-fast) var(--ease-standard);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.controlsShow {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.iconBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  color: rgba(255, 255, 255, 0.88);
+  border-radius: 8px;
+  transition:
+    color var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard);
+}
+
+.iconBtn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.liveTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #fff;
+  background: linear-gradient(135deg, #ff5c8a, #fc8bab);
+  border-radius: 999px;
+}
+
+.liveDot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #fff;
+  animation: livePulse 1.6s ease-in-out infinite;
+}
+
+@keyframes livePulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.spacer {
+  flex: 1;
+}
+
+/* 音量 */
+.volumeBox {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.volumeSlider {
+  width: 0;
+  opacity: 0;
+  height: 4px;
+  accent-color: var(--pink);
+  cursor: pointer;
+  transition:
+    width var(--dur-fast) var(--ease-standard),
+    opacity var(--dur-fast) var(--ease-standard);
+}
+
+/* 鼠标移到音量区才展开滑块，平时只显示图标 */
+.volumeBox:hover .volumeSlider {
+  width: 72px;
+  opacity: 1;
+}
+
+/* 画质 */
+.qualityBox {
+  position: relative;
+}
+
+.textBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 10px;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.88);
+  border-radius: 8px;
+  transition:
+    color var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard);
+}
+
+.textBtn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.qualityMenu {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  min-width: 112px;
+  padding: 5px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.qualityItem {
+  padding: 7px 12px;
+  font-size: 12.5px;
+  text-align: left;
+  color: var(--text-2);
+  border-radius: 7px;
+  white-space: nowrap;
+  transition:
+    color var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard);
+}
+
+.qualityItem:hover {
+  color: var(--pink);
+  background: var(--pink-soft);
+}
+
+.qualityActive {
+  color: var(--pink);
+  font-weight: 600;
+}

@@ -241,7 +241,7 @@ const api = {
       >(IPC.LIVE_ROOM_INFO, roomId),
     anchor: (uid: number) =>
       invoke<{ name: string; face: string; sign: string }>(IPC.LIVE_ANCHOR, uid),
-    play: (roomId: number) => invoke<LivePlayInfo>(IPC.LIVE_PLAY, roomId),
+    play: (roomId: number, qn?: number) => invoke<LivePlayInfo>(IPC.LIVE_PLAY, roomId, qn),
     danmuStart: (roomId: number) => invoke<boolean>(IPC.LIVE_DANMU_START, roomId),
     danmuStop: (roomId: number) => invoke<boolean>(IPC.LIVE_DANMU_STOP, roomId),
     onDanmu: (cb: (p: { roomId: number; msg: LiveDanmuMsg }) => void): (() => void) => {
