@@ -6,6 +6,7 @@ import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import type { AppSettings, DownloadTask, UserInfo } from '../../shared/types'
 import { AppContext, type AppState } from './lib/context'
 import { unwrap } from './lib/format'
+import { loadEnabledPlugins } from './lib/pluginRuntime'
 import { useToast, ToastProvider } from './components/Toast'
 import { Layout } from './components/Layout'
 import { CloseConfirm } from './components/CloseConfirm'
@@ -47,6 +48,7 @@ const DynamicDetailPage = lazy(() =>
 const PlaylistPage = lazy(() =>
   import('./pages/Playlist').then((m) => ({ default: m.PlaylistPage }))
 )
+const LivePage = lazy(() => import('./pages/Live').then((m) => ({ default: m.LivePage })))
 
 /** 懒加载页面的加载中占位 */
 function PageFallback(): JSX.Element {
@@ -125,6 +127,13 @@ function AppInner(): JSX.Element {
   useEffect(() => {
     void refreshUser()
   }, [refreshUser])
+
+  /* ---------- 加载插件 ----------
+   * 插件在渲染进程里执行，需要在应用挂载后加载。
+   * 失败不影响主流程。 */
+  useEffect(() => {
+    void loadEnabledPlugins()
+  }, [])
 
   /* ---------- 监听登录状态变化 ---------- */
   useEffect(() => {
@@ -305,6 +314,7 @@ function AppInner(): JSX.Element {
             <Route path="/following" element={<FollowingPage />} />
             <Route path="/dynamic/:id" element={<DynamicDetailPage />} />
             <Route path="/playlist" element={<PlaylistPage />} />
+            <Route path="/live" element={<LivePage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
                   </Routes>

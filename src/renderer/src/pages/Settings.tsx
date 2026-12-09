@@ -4,6 +4,7 @@
 import { useState } from 'react'
 import { useApp } from '../lib/context'
 import { avatarUrl, formatRelativeTime, unwrap } from '../lib/format'
+import { PluginPanel } from '../components/PluginPanel'
 import styles from './Settings.module.css'
 
 export function SettingsPage(): JSX.Element {
@@ -347,6 +348,15 @@ export function SettingsPage(): JSX.Element {
           </button>
         </div>
         <p className={styles.hintText}>ffmpeg 已内置，下载后会自动合并为 MP4。</p>
+      </section>
+
+      {/* ---------- 插件 ---------- */}
+      <section className={styles.card}>
+        <h2 className={styles.cardTitle}>插件</h2>
+        <p className={styles.hintText} style={{ marginBottom: 14 }}>
+          插件可以扩展播放器能力（如自动跳伞）。插件拿不到系统文件能力，但能访问页面环境，请只安装可信来源的插件。
+        </p>
+        <PluginPanel />
       </section>
 
       {/* ---------- 窗口与关闭行为 ---------- */}

@@ -14,6 +14,7 @@ import {
 } from 'fs'
 import { dirname, join } from 'path'
 import { registerIpcHandlers } from './ipc'
+import { initPlugins } from './plugins'
 import { setProgressCallback } from './download'
 import { flushSettings, getSettings } from './settings'
 import { IPC } from '../shared/ipc'
@@ -368,7 +369,12 @@ if (!app.requestSingleInstanceLock()) {
       mainWindow?.webContents.send(IPC.DOWNLOAD_PROGRESS, task)
     })
 
-    registerIpcHandlers(() => mainWindow)
+    /* 插件系统初始化：读取 plugins-data.json（启用状态 + 设置 + 存储），
+   * 并扫描 plugins 目录释放内置插件。必须在 registerIpcHandlers 之前，
+   * 否则渲染进程一挂载就来查插件列表，会读到空状态。 */
+  initPlugins()
+
+  registerIpcHandlers(() => mainWindow)
     createWindow()
     createTray()
 

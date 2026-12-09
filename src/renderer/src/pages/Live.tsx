@@ -1,0 +1,606 @@
+/**
+ * 直播页：分区浏览 + 房间列表 + HLS 播放 + 实时弹幕。
+ *
+ * 播放用 hls.js（B 站直播默认给 m3u8）。个别房间只有 FLV，
+ * 此时退回原生 video（Electron 自带 FLV 支持有限，所以优先 HLS）。
+ *
+ * 弹幕由主进程的 WebSocket 客户端推送，这里只负责渲染。
+ * 之所以不在渲染进程直连，是因为要解 zlib/brotli 压缩包，
+ * 而且页面切走时渲染进程会被节流，容易掉线。
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Hls from 'hls.js'
+import { useSearchParams } from 'react-router-dom'
+import { useApp } from '../lib/context'
+import { formatCount } from '../lib/format'
+import { Spinner, GridSkeleton } from '../components/ui'
+import styles from './Live.module.css'
+import type { LiveArea, LiveRoom, LivePlayInfo, LiveDanmuMsg, LiveRoomStats } from '../../../shared/types'
+
+const MAX_DANMAKU = 200
+
+function unwrap<T>(r: { ok: true; data: T } | { ok: false; error: string }): T {
+  if (!r.ok) throw new Error(r.error)
+  return r.data
+}
+
+/** 十进制颜色转 CSS */
+function colorOf(n?: number): string {
+  if (n == null) return '#fff'
+  return `#${n.toString(16).padStart(6, '0')}`
+}
+
+export function LivePage(): JSX.Element {
+  const [params, setParams] = useSearchParams()
+  const { toast } = useApp()
+
+  /* ---------- 列表 ---------- */
+  const [areas, setAreas] = useState<LiveArea[]>([])
+  const [rooms, setRooms] = useState<LiveRoom[]>([])
+  const [loading, setLoading] = useState(true)
+  const [activeArea, setActiveArea] = useState<number | null>(null)
+  const [activeSub, setActiveSub] = useState<number | null>(null)
+  const [page, setPage] = useState(1)
+  const [hasMore, setHasMore] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+
+  /* ---------- 播放 ---------- */
+  const roomIdFromUrl = Number(params.get('room') || 0)
+  const [playingRoom, setPlayingRoom] = useState<number>(roomIdFromUrl)
+  const [playInfo, setPlayInfo] = useState<LivePlayInfo | null>(null)
+  const [playError, setPlayError] = useState('')
+  const [roomMeta, setRoomMeta] = useState<{
+    title: string
+    uname: string
+    face: string
+    cover: string
+    areaName: string
+    description: string
+    attention: number
+    liveStatus: number
+    uid: number
+  } | null>(null)
+  const [stats, setStats] = useState<LiveRoomStats>({ online: 0, watched: 0, liked: 0 })
+  const [connState, setConnState] = useState<string>('')
+
+  /* ---------- 弹幕 ---------- */
+  const [messages, setMessages] = useState<LiveDanmuMsg[]>([])
+  const [danmakuOn, setDanmakuOn] = useState(true)
+  const [input, setInput] = useState('')
+
+  const videoRef = useRef<HTMLVideoElement | null>(null)
+  const hlsRef = useRef<Hls | null>(null)
+  const listRef = useRef<HTMLDivElement | null>(null)
+
+  /* ================= 加载分区 ================= */
+  useEffect(() => {
+    void (async () => {
+      try {
+        const list = unwrap(await window.bili.live.areas())
+        setAreas(list)
+      } catch {
+        /* 分区拿不到不影响看推荐 */
+      }
+    })()
+  }, [])
+
+  /* ================= 加载房间列表 ================= */
+  const loadRooms = useCallback(
+    async (opts: { page: number; areaId?: number | null; parentAreaId?: number | null }) => {
+      const isFirst = opts.page === 1
+      if (isFirst) setLoading(true)
+      else setLoadingMore(true)
+      try {
+        let list: LiveRoom[]
+        if (opts.areaId) {
+          list = unwrap(await window.bili.live.byArea({ areaId: opts.areaId, page: opts.page, pageSize: 30 }))
+        } else if (opts.parentAreaId) {
+          list = unwrap(
+            await window.bili.live.byArea({ parentAreaId: opts.parentAreaId, page: opts.page, pageSize: 30 })
+          )
+        } else {
+          list = unwrap(await window.bili.live.recommend({ page: opts.page, pageSize: 30 }))
+        }
+        setRooms((prev) => (isFirst ? list : [...prev, ...list]))
+        setHasMore(list.length >= 20)
+      } catch (err) {
+        if (isFirst) setRooms([])
+        toast((err as Error).message, 'error')
+        setHasMore(false)
+      } finally {
+        setLoading(false)
+        setLoadingMore(false)
+      }
+    },
+    [toast]
+  )
+
+  useEffect(() => {
+    setPage(1)
+    void loadRooms({ page: 1, areaId: activeSub, parentAreaId: activeArea })
+  }, [activeArea, activeSub, loadRooms])
+
+  /* ================= 无限滚动 ================= */
+  useEffect(() => {
+    const el = document.querySelector<HTMLElement>('main[class*="content"]')
+    if (!el) return
+    const onScroll = (): void => {
+      if (playingRoom) return
+      if (!hasMore || loadingMore || loading) return
+      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 400) {
+        const next = page + 1
+        setPage(next)
+        void loadRooms({ page: next, areaId: activeSub, parentAreaId: activeArea })
+      }
+    }
+    el.addEventListener('scroll', onScroll, { passive: true })
+    return () => el.removeEventListener('scroll', onScroll)
+  }, [page, hasMore, loadingMore, loading, activeArea, activeSub, loadRooms, playingRoom])
+
+  /* ================= 打开直播间 ================= */
+  const openRoom = useCallback(
+    async (roomId: number) => {
+      setPlayingRoom(roomId)
+      setParams({ room: String(roomId) }, { replace: true })
+      setPlayError('')
+      setPlayInfo(null)
+      setRoomMeta(null)
+      setMessages([])
+      setStats({ online: 0, watched: 0, liked: 0 })
+      setConnState('connecting')
+
+      try {
+        const info = unwrap(await window.bili.live.roomInfo(roomId))
+        let anchor = { name: '', face: '', sign: '' }
+        try {
+          anchor = unwrap(await window.bili.live.anchor(info.uid))
+        } catch {
+          /* 主播信息拿不到不阻断 */
+        }
+        setRoomMeta({
+          title: info.title,
+          uname: anchor.name,
+          face: anchor.face,
+          cover: info.cover || info.keyframe,
+          areaName: info.areaName,
+          description: info.description,
+          attention: info.attention,
+          liveStatus: info.liveStatus,
+          uid: info.uid
+        })
+
+        if (info.liveStatus !== 1) {
+          setPlayError('主播未开播')
+          return
+        }
+
+        const play = unwrap(await window.bili.live.play(roomId))
+        setPlayInfo(play)
+      } catch (err) {
+        setPlayError((err as Error).message)
+      }
+    },
+    [setParams]
+  )
+
+  // URL 里带 room 参数时自动打开
+  useEffect(() => {
+    if (roomIdFromUrl > 0) void openRoom(roomIdFromUrl)
+    // 只在首次挂载时按 URL 打开
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  /* ================= HLS 播放 ================= */
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video || !playInfo) return
+
+    // 清理上一个实例
+    if (hlsRef.current) {
+      hlsRef.current.destroy()
+      hlsRef.current = null
+    }
+
+    if (playInfo.type === 'hls' && Hls.isSupported()) {
+      const hls = new Hls({
+        // 直播场景：尽量贴近直播边缘，减少延迟
+        liveSyncDurationCount: 3,
+        liveMaxLatencyDurationCount: 10,
+        maxBufferLength: 30,
+        enableWorker: true,
+        lowLatencyMode: true
+      })
+      hlsRef.current = hls
+      hls.loadSource(playInfo.url)
+      hls.attachMedia(video)
+      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+        void video.play().catch(() => {
+          /* 自动播放被拦时静默 */
+        })
+      })
+      hls.on(Hls.Events.ERROR, (_e, data) => {
+        if (data.fatal) {
+          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+            // 直播断流很常见，先尝试恢复
+            hls.startLoad()
+          } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+            hls.recoverMediaError()
+          } else {
+            setPlayError('直播流加载失败，可能已下播')
+          }
+        }
+      })
+    } else {
+      // FLV 或浏览器原生支持
+      video.src = playInfo.url
+      void video.play().catch(() => {
+        /* 忽略 */
+      })
+    }
+
+    return () => {
+      if (hlsRef.current) {
+        hlsRef.current.destroy()
+        hlsRef.current = null
+      }
+    }
+  }, [playInfo])
+
+  /* ================= 弹幕订阅 ================= */
+  useEffect(() => {
+    if (!playingRoom) return
+
+    let alive = true
+    setConnState('connecting')
+
+    void (async () => {
+      try {
+        unwrap(await window.bili.live.danmuStart(playingRoom))
+      } catch (err) {
+        if (alive) setConnState('error')
+        console.warn('弹幕连接失败', err)
+      }
+    })()
+
+    const offMsg = window.bili.live.onDanmu(({ roomId, msg }) => {
+      if (roomId !== playingRoom) return
+      setMessages((prev) => {
+        const next = [...prev, msg]
+        return next.length > MAX_DANMAKU ? next.slice(next.length - MAX_DANMAKU) : next
+      })
+    })
+
+    const offStats = window.bili.live.onStats(({ roomId, stats: s }) => {
+      if (roomId !== playingRoom) return
+      setStats((prev) => ({ ...prev, ...s }))
+    })
+
+    const offStatus = window.bili.live.onStatus(({ roomId, state }) => {
+      if (roomId !== playingRoom) return
+      setConnState(state)
+    })
+
+    return () => {
+      alive = false
+      offMsg()
+      offStats()
+      offStatus()
+      void window.bili.live.danmuStop(playingRoom)
+    }
+  }, [playingRoom])
+
+  /* 新弹幕自动滚到底 */
+  useEffect(() => {
+    const el = listRef.current
+    if (!el) return
+    el.scrollTop = el.scrollHeight
+  }, [messages])
+
+  /* ================= 返回列表 ================= */
+  const backToList = (): void => {
+    setPlayingRoom(0)
+    setPlayInfo(null)
+    setRoomMeta(null)
+    setPlayError('')
+    setMessages([])
+    setParams({}, { replace: true })
+    if (hlsRef.current) {
+      hlsRef.current.destroy()
+      hlsRef.current = null
+    }
+  }
+
+  /* ================= 分区切换 ================= */
+  const handleAreaClick = (area: LiveArea): void => {
+    if (activeArea === area.id && activeSub === null) {
+      // 再点一次当前一级分区 → 取消筛选
+      setActiveArea(null)
+    } else {
+      setActiveArea(area.id)
+      setActiveSub(null)
+    }
+  }
+
+  const currentArea = useMemo(
+    () => areas.find((a) => a.id === activeArea) ?? null,
+    [areas, activeArea]
+  )
+
+  /* ================= 渲染：播放中 ================= */
+  if (playingRoom) {
+    return (
+      <div className={styles.playerPage}>
+        <div className={styles.playerHeader}>
+          <button className={styles.backBtn} onClick={backToList}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M15 18l-6-6 6-6" />
+            </svg>
+            返回直播列表
+          </button>
+          {roomMeta && (
+            <div className={styles.headerMeta}>
+              <span className={styles.liveBadge}>
+                {roomMeta.liveStatus === 1 ? '● 直播中' : '未开播'}
+              </span>
+              <span className={styles.headerArea}>{roomMeta.areaName}</span>
+            </div>
+          )}
+        </div>
+
+        <div className={styles.playerBody}>
+          <div className={styles.videoSide}>
+            <div className={styles.videoWrap}>
+              {playError ? (
+                <div className={styles.videoError}>
+                  <div className={styles.errorIcon}>⚠️</div>
+                  <p>{playError}</p>
+                  <button className={styles.retryBtn} onClick={() => void openRoom(playingRoom)}>
+                    重试
+                  </button>
+                </div>
+              ) : !playInfo ? (
+                <div className={styles.videoLoading}>
+                  <Spinner />
+                  <p>正在连接直播流…</p>
+                </div>
+              ) : (
+                <video
+                  ref={videoRef}
+                  className={styles.video}
+                  controls
+                  playsInline
+                  autoPlay
+                  muted={false}
+                />
+              )}
+            </div>
+
+            {roomMeta && (
+              <div className={styles.roomInfo}>
+                <div className={styles.roomTitleRow}>
+                  <h1 className={styles.roomTitle}>{roomMeta.title}</h1>
+                </div>
+                <div className={styles.roomStats}>
+                  <span>🔥 人气 {formatCount(stats.online)}</span>
+                  <span>👥 关注 {formatCount(roomMeta.attention)}</span>
+                  {playInfo && <span>🎬 {playInfo.quality}</span>}
+                  <span className={styles.connTag} data-state={connState}>
+                    弹幕：{connState === 'open' ? '已连接' : connState === 'connecting' ? '连接中' : connState === 'error' ? '连接失败' : connState === 'closed' ? '已断开' : '—'}
+                  </span>
+                </div>
+                <div className={styles.anchorRow}>
+                  {roomMeta.face && (
+                    <img className={styles.anchorFace} src={roomMeta.face} alt="" referrerPolicy="no-referrer" />
+                  )}
+                  <div className={styles.anchorInfo}>
+                    <span className={styles.anchorName}>{roomMeta.uname || '未知主播'}</span>
+                    {roomMeta.description && (
+                      <span className={styles.anchorDesc}>{roomMeta.description}</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 弹幕栏 */}
+          <div className={styles.danmakuSide}>
+            <div className={styles.danmakuHeader}>
+              <span>弹幕</span>
+              <div className={styles.danmakuActions}>
+                <button
+                  className={`${styles.toggleBtn} ${danmakuOn ? styles.toggleOn : ''}`}
+                  onClick={() => setDanmakuOn((v) => !v)}
+                  title={danmakuOn ? '隐藏弹幕' : '显示弹幕'}
+                >
+                  {danmakuOn ? '显示' : '隐藏'}
+                </button>
+                <button
+                  className={styles.toggleBtn}
+                  onClick={() => setMessages([])}
+                  title="清屏"
+                >
+                  清屏
+                </button>
+              </div>
+            </div>
+
+            <div className={styles.danmakuList} ref={listRef}>
+              {danmakuOn &&
+                messages.map((m, i) => (
+                  <div key={`${m.ts}-${i}`} className={styles.danmakuItem} data-type={m.type}>
+                    {m.type === 'superchat' && (
+                      <div className={styles.scItem}>
+                        <div className={styles.scHead}>
+                          {m.face && <img src={m.face} alt="" className={styles.scFace} referrerPolicy="no-referrer" />}
+                          <span className={styles.scName}>{m.uname}</span>
+                          <span className={styles.scPrice}>¥{m.scPrice}</span>
+                        </div>
+                        <div className={styles.scText}>{m.text}</div>
+                      </div>
+                    )}
+                    {m.type === 'gift' && (
+                      <div className={styles.giftItem}>
+                        <span className={styles.giftUser}>{m.uname}</span>
+                        <span className={styles.giftText}> 送出 {m.text}</span>
+                        {m.giftPrice ? <span className={styles.giftPrice}>¥{m.giftPrice}</span> : null}
+                      </div>
+                    )}
+                    {m.type === 'guard' && (
+                      <div className={styles.guardItem}>
+                        <span className={styles.guardBadge}>舰长</span>
+                        <span className={styles.guardUser}>{m.uname}</span>
+                        <span> {m.text}</span>
+                      </div>
+                    )}
+                    {m.type === 'enter' && (
+                      <div className={styles.enterItem}>
+                        <span className={styles.enterUser}>{m.uname}</span>
+                        <span className={styles.enterText}> {m.text}</span>
+                      </div>
+                    )}
+                    {m.type === 'like' && (
+                      <div className={styles.enterItem}>
+                        <span className={styles.enterUser}>{m.uname}</span>
+                        <span className={styles.enterText}> {m.text}</span>
+                      </div>
+                    )}
+                    {m.type === 'notice' && <div className={styles.noticeItem}>{m.text}</div>}
+                    {m.type === 'danmaku' && (
+                      <div className={styles.chatItem}>
+                        {m.medalName && (
+                          <span className={styles.medal}>
+                            {m.medalName}
+                            {m.medalLevel}
+                          </span>
+                        )}
+                        {m.isAdmin && <span className={styles.adminBadge}>房管</span>}
+                        <span className={styles.chatName}>{m.uname}：</span>
+                        <span className={styles.chatText} style={{ color: colorOf(m.color) }}>
+                          {m.text}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              {messages.length === 0 && danmakuOn && (
+                <div className={styles.danmakuEmpty}>
+                  {connState === 'open' ? '暂无弹幕' : '正在连接弹幕服务器…'}
+                </div>
+              )}
+            </div>
+
+            <div className={styles.danmakuInput}>
+              <input
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                placeholder="发送弹幕需要登录（暂未开放）"
+                disabled
+                className={styles.input}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  /* ================= 渲染：列表 ================= */
+  return (
+    <div className={styles.page}>
+      <div className={styles.header}>
+        <h1 className={styles.title}>直播</h1>
+        <p className={styles.subtitle}>
+          {activeArea ? `分区：${currentArea?.name ?? ''}` : '推荐直播'}
+        </p>
+      </div>
+
+      {/* 一级分区 */}
+      <div className={styles.areaBar}>
+        <button
+          className={`${styles.areaChip} ${activeArea === null ? styles.areaActive : ''}`}
+          onClick={() => {
+            setActiveArea(null)
+            setActiveSub(null)
+          }}
+        >
+          推荐
+        </button>
+        {areas.map((a) => (
+          <button
+            key={a.id}
+            className={`${styles.areaChip} ${activeArea === a.id ? styles.areaActive : ''}`}
+            onClick={() => handleAreaClick(a)}
+          >
+            {a.name}
+          </button>
+        ))}
+      </div>
+
+      {/* 二级分区 */}
+      {currentArea && currentArea.subs.length > 0 && (
+        <div className={styles.subAreaBar}>
+          <button
+            className={`${styles.subChip} ${activeSub === null ? styles.subActive : ''}`}
+            onClick={() => setActiveSub(null)}
+          >
+            全部
+          </button>
+          {currentArea.subs.slice(0, 40).map((s) => (
+            <button
+              key={s.id}
+              className={`${styles.subChip} ${activeSub === s.id ? styles.subActive : ''}`}
+              onClick={() => setActiveSub(s.id)}
+            >
+              {s.name}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {loading ? (
+        <GridSkeleton count={12} />
+      ) : rooms.length === 0 ? (
+        <div className={styles.empty}>
+          <div className={styles.emptyIcon}>📺</div>
+          <p>该分区暂无直播</p>
+        </div>
+      ) : (
+        <>
+          <div className={styles.grid}>
+            {rooms.map((r) => (
+              <button key={r.roomId} className={styles.card} onClick={() => void openRoom(r.roomId)}>
+                <div className={styles.coverWrap}>
+                  <img className={styles.cover} src={r.cover} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                  <span className={styles.onlineBadge}>
+                    🔥 {formatCount(r.online)}
+                  </span>
+                  {r.areaName && <span className={styles.areaBadge}>{r.areaName}</span>}
+                </div>
+                <div className={styles.cardBody}>
+                  <div className={styles.cardTitle} title={r.title}>
+                    {r.title}
+                  </div>
+                  <div className={styles.cardMeta}>
+                    {r.face && (
+                      <img className={styles.cardFace} src={r.face} alt="" loading="lazy" referrerPolicy="no-referrer" />
+                    )}
+                    <span className={styles.cardUname}>{r.uname}</span>
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+          {loadingMore && (
+            <div className={styles.loadMore}>
+              <Spinner />
+            </div>
+          )}
+          {!hasMore && rooms.length > 0 && (
+            <div className={styles.noMore}>没有更多了</div>
+          )}
+        </>
+      )}
+    </div>
+  )
+}

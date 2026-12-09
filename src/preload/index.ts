@@ -31,8 +31,14 @@ import type {
   VideoCard,
   VideoDetail,
   VideoRelation,
-  VideoShot
+  VideoShot,
+  LiveArea,
+  LiveRoom,
+  LivePlayInfo,
+  LiveDanmuMsg,
+  LiveRoomStats
 } from '../shared/types'
+import type { PluginState } from '../shared/plugin'
 
 /** 主进程统一返回的结果包装 */
 export type IpcResult<T> = { ok: true; data: T } | { ok: false; error: string; code?: number }
@@ -212,6 +218,78 @@ const api = {
     get: () => invoke<AppSettings>(IPC.SETTINGS_GET),
     set: (patch: Partial<AppSettings>) => invoke<AppSettings>(IPC.SETTINGS_SET, patch),
     pickDir: () => invoke<string | null>(IPC.SETTINGS_PICK_DIR)
+  },
+
+  // ---------- 直播 ----------
+  live: {
+    areas: () => invoke<LiveArea[]>(IPC.LIVE_AREAS),
+    recommend: (params: { page?: number; pageSize?: number }) =>
+      invoke<LiveRoom[]>(IPC.LIVE_RECOMMEND, params),
+    byArea: (params: { parentAreaId?: number; areaId?: number; page?: number; pageSize?: number }) =>
+      invoke<LiveRoom[]>(IPC.LIVE_BY_AREA, params),
+    roomInfo: (roomId: number) =>
+      invoke<
+        LiveRoom & {
+          description: string
+          liveStatus: number
+          attention: number
+          parentAreaName: string
+          tags: string
+          keyframe: string
+        }
+      >(IPC.LIVE_ROOM_INFO, roomId),
+    anchor: (uid: number) =>
+      invoke<{ name: string; face: string; sign: string }>(IPC.LIVE_ANCHOR, uid),
+    play: (roomId: number) => invoke<LivePlayInfo>(IPC.LIVE_PLAY, roomId),
+    danmuStart: (roomId: number) => invoke<boolean>(IPC.LIVE_DANMU_START, roomId),
+    danmuStop: (roomId: number) => invoke<boolean>(IPC.LIVE_DANMU_STOP, roomId),
+    onDanmu: (cb: (p: { roomId: number; msg: LiveDanmuMsg }) => void): (() => void) => {
+      const h = (_e: Electron.IpcRendererEvent, p: { roomId: number; msg: LiveDanmuMsg }): void => cb(p)
+      ipcRenderer.on(IPC.LIVE_DANMU_MSG, h)
+      return (): void => {
+        ipcRenderer.removeListener(IPC.LIVE_DANMU_MSG, h)
+      }
+    },
+    onStats: (cb: (p: { roomId: number; stats: LiveRoomStats }) => void): (() => void) => {
+      const h = (_e: Electron.IpcRendererEvent, p: { roomId: number; stats: LiveRoomStats }): void =>
+        cb(p)
+      ipcRenderer.on(IPC.LIVE_DANMU_STATS, h)
+      return (): void => {
+        ipcRenderer.removeListener(IPC.LIVE_DANMU_STATS, h)
+      }
+    },
+    onStatus: (
+      cb: (p: { roomId: number; state: string; detail?: string }) => void
+    ): (() => void) => {
+      const h = (
+        _e: Electron.IpcRendererEvent,
+        p: { roomId: number; state: string; detail?: string }
+      ): void => cb(p)
+      ipcRenderer.on(IPC.LIVE_DANMU_STATUS, h)
+      return (): void => {
+        ipcRenderer.removeListener(IPC.LIVE_DANMU_STATUS, h)
+      }
+    }
+  },
+
+  // ---------- 插件 ----------
+  plugins: {
+    list: () => invoke<PluginState[]>(IPC.PLUGIN_LIST),
+    setEnabled: (id: string, enabled: boolean) =>
+      invoke<boolean>(IPC.PLUGIN_SET_ENABLED, { id, enabled }),
+    setSetting: (id: string, key: string, value: boolean | string | number) =>
+      invoke<boolean>(IPC.PLUGIN_SET_SETTING, { id, key, value }),
+    remove: (id: string) =>
+      invoke<{ ok: boolean; error?: string }>(IPC.PLUGIN_REMOVE, id),
+    import: () => invoke<{ ok: boolean; error?: string; id?: string }>(IPC.PLUGIN_IMPORT),
+    openDir: () => invoke<boolean>(IPC.PLUGIN_OPEN_DIR),
+    storageGet: (id: string, key: string) => invoke<unknown>(IPC.PLUGIN_STORAGE_GET, { id, key }),
+    storageSet: (id: string, key: string, value: unknown) =>
+      invoke<boolean>(IPC.PLUGIN_STORAGE_SET, { id, key, value }),
+    storageRemove: (id: string, key: string) =>
+      invoke<boolean>(IPC.PLUGIN_STORAGE_REMOVE, { id, key }),
+    log: (id: string, args: unknown[]) => invoke<boolean>(IPC.PLUGIN_LOG, { id, args }),
+    readSource: (id: string) => invoke<string>(IPC.PLUGIN_READ_SOURCE, id)
   },
 
   // ---------- 窗口 ----------

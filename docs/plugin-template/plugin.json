@@ -1,0 +1,39 @@
+{
+  "id": "my-plugin",
+  "name": "我的插件",
+  "version": "1.0.0",
+  "description": "一句话说明这个插件做什么",
+  "author": "你的名字",
+  "main": "index.js",
+  "minAppVersion": "1.5.0",
+  "permissions": ["video", "danmaku", "player", "storage", "toast"],
+  "settings": [
+    {
+      "key": "enabled",
+      "label": "启用功能",
+      "type": "boolean",
+      "default": true,
+      "description": "关掉后插件不执行主要逻辑"
+    },
+    {
+      "key": "threshold",
+      "label": "触发阈值",
+      "type": "number",
+      "default": 0.6,
+      "min": 0,
+      "max": 1,
+      "step": 0.05,
+      "description": "数值越大越保守"
+    },
+    {
+      "key": "mode",
+      "label": "工作模式",
+      "type": "select",
+      "default": "auto",
+      "options": [
+        { "value": "auto", "label": "自动" },
+        { "value": "manual", "label": "手动" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,473 @@
+/* ================= 插件管理面板 ================= */
+
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ---------- 工具栏 ---------- */
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.toolbarLeft {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.count {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.enabledCount {
+  font-size: 12px;
+  color: var(--pink);
+  padding: 2px 8px;
+  background: var(--pink-soft);
+  border-radius: 999px;
+}
+
+.toolbarRight {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.btn {
+  padding: 6px 14px;
+  font-size: 12.5px;
+  border-radius: 999px;
+  color: #fff;
+  background: var(--pink);
+  transition: background var(--dur-fast) var(--ease-out);
+}
+
+.btn:hover {
+  background: var(--pink-hover);
+}
+
+.btnGhost {
+  padding: 6px 14px;
+  font-size: 12.5px;
+  border-radius: 999px;
+  color: var(--text-2);
+  border: 1px solid var(--border);
+}
+
+.btnGhost:hover {
+  color: var(--pink);
+  border-color: var(--pink-soft);
+  background: var(--pink-soft);
+}
+
+/* ---------- 安全提示 ---------- */
+.warning {
+  padding: 10px 14px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: #e67e22;
+  background: rgba(230, 126, 34, 0.1);
+  border-radius: var(--radius-sm);
+  border-left: 3px solid #e67e22;
+}
+
+.loading {
+  display: grid;
+  place-items: center;
+  padding: 40px;
+}
+
+.empty {
+  padding: 40px 20px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--text-3);
+  line-height: 1.7;
+}
+
+/* ---------- 插件卡片 ---------- */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+  overflow: hidden;
+  transition: border-color var(--dur-fast) var(--ease-out);
+}
+
+.card:hover {
+  border-color: var(--pink-soft);
+}
+
+.card[data-error='true'] {
+  border-color: rgba(231, 76, 60, 0.4);
+}
+
+.cardHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+}
+
+.cardMain {
+  min-width: 0;
+  flex: 1;
+}
+
+.nameRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.version {
+  font-size: 11.5px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.builtinTag {
+  padding: 1px 7px;
+  font-size: 10.5px;
+  color: var(--blue);
+  background: rgba(0, 161, 214, 0.12);
+  border-radius: 3px;
+}
+
+.errorTag {
+  padding: 1px 7px;
+  font-size: 10.5px;
+  color: #e74c3c;
+  background: rgba(231, 76, 60, 0.12);
+  border-radius: 3px;
+}
+
+.onTag {
+  padding: 1px 7px;
+  font-size: 10.5px;
+  color: #2ecc71;
+  background: rgba(46, 204, 113, 0.12);
+  border-radius: 3px;
+}
+
+.desc {
+  font-size: 12.5px;
+  color: var(--text-2);
+  line-height: 1.6;
+  margin-bottom: 4px;
+}
+
+.author {
+  font-size: 11.5px;
+  color: var(--text-3);
+  margin-bottom: 6px;
+}
+
+.errorText {
+  margin-top: 6px;
+  padding: 6px 10px;
+  font-size: 11.5px;
+  color: #e74c3c;
+  background: rgba(231, 76, 60, 0.08);
+  border-radius: 4px;
+  line-height: 1.5;
+}
+
+.perms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.perm {
+  padding: 1px 7px;
+  font-size: 10.5px;
+  color: var(--text-3);
+  background: var(--bg-active);
+  border-radius: 3px;
+}
+
+.cardActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+/* ---------- 开关 ---------- */
+.switch {
+  position: relative;
+  width: 38px;
+  height: 21px;
+  border-radius: 999px;
+  background: var(--bg-active);
+  transition: background var(--dur-base) var(--ease-out);
+  flex-shrink: 0;
+}
+
+.switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.switchOn {
+  background: var(--pink);
+}
+
+.switchDot {
+  position: absolute;
+  top: 2.5px;
+  left: 2.5px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform var(--dur-base) var(--ease-emphasized);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+}
+
+.switchOn .switchDot {
+  transform: translateX(17px);
+}
+
+.iconBtn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
+  border-radius: 6px;
+  color: var(--text-3);
+}
+
+.iconBtn:hover {
+  background: var(--bg-hover);
+  color: var(--pink);
+}
+
+.dangerBtn {
+  padding: 4px 12px;
+  font-size: 12px;
+  border-radius: 999px;
+  color: var(--text-3);
+  border: 1px solid var(--border);
+}
+
+.dangerBtn:hover {
+  color: #e74c3c;
+  border-color: rgba(231, 76, 60, 0.4);
+  background: rgba(231, 76, 60, 0.06);
+}
+
+/* ---------- 设置区 ---------- */
+.settings {
+  padding: 4px 16px 16px;
+  border-top: 1px dashed var(--border);
+  margin-top: 2px;
+}
+
+.settingRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.settingRow:last-child {
+  border-bottom: none;
+}
+
+.settingLabel {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.settingLabel > span:first-child {
+  font-size: 13px;
+  color: var(--text);
+}
+
+.settingDesc {
+  font-size: 11.5px;
+  color: var(--text-3);
+  line-height: 1.5;
+}
+
+.numberInput {
+  width: 90px;
+  padding: 5px 10px;
+  font-size: 12.5px;
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+  font-variant-numeric: tabular-nums;
+}
+
+.textInput {
+  width: 200px;
+  padding: 5px 10px;
+  font-size: 12.5px;
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.select {
+  padding: 5px 10px;
+  font-size: 12.5px;
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+/* ---------- 区块 ---------- */
+.section {
+  margin-top: 8px;
+  padding: 16px;
+  background: var(--bg-elevated);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+}
+
+.sectionTitle {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  margin: 0 0 6px;
+}
+
+.sectionHint {
+  font-size: 12px;
+  color: var(--text-3);
+  line-height: 1.6;
+  margin: 0 0 12px;
+}
+
+/* ---------- 推荐仓库 ---------- */
+.repoList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.repo {
+  display: block;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  transition: all var(--dur-fast) var(--ease-out);
+}
+
+.repo:hover {
+  border-color: var(--pink-soft);
+  background: var(--pink-soft);
+}
+
+.repoHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 4px;
+}
+
+.repoName {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.repoKind {
+  padding: 1px 7px;
+  font-size: 10.5px;
+  border-radius: 3px;
+  color: var(--text-3);
+  background: var(--bg-active);
+}
+
+.repoKind[data-kind='plugin'] {
+  color: #2ecc71;
+  background: rgba(46, 204, 113, 0.12);
+}
+
+.repoKind[data-kind='reference'] {
+  color: #f39c12;
+  background: rgba(243, 156, 18, 0.12);
+}
+
+.repoTag {
+  padding: 1px 7px;
+  font-size: 10.5px;
+  color: #fff;
+  background: linear-gradient(135deg, #ff5c8a, #fc8bab);
+  border-radius: 3px;
+}
+
+.repoDesc {
+  font-size: 12px;
+  color: var(--text-2);
+  line-height: 1.6;
+}
+
+.repoNote {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.repoUrl {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--blue);
+  word-break: break-all;
+  font-family: ui-monospace, monospace;
+}
+
+/* ---------- 文档 ---------- */
+.doc {
+  margin: 0;
+  padding: 14px;
+  font-size: 11.5px;
+  line-height: 1.7;
+  color: var(--text-2);
+  background: var(--bg);
+  border-radius: var(--radius-sm);
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  max-height: 520px;
+  overflow-y: auto;
+}

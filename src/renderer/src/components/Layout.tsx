@@ -33,7 +33,8 @@ const NAV_MAIN: NavItem[] = [
   { to: '/following', label: '关注动态', icon: icon('M4 19.5A2.5 2.5 0 016.5 17H20M4 19.5A2.5 2.5 0 006.5 22H20V2H6.5A2.5 2.5 0 004 4.5v15z'), auth: true },
   { to: '/popular', label: '热门排行', icon: icon('M13 2L4.5 13.5H11L9.5 22 19 10h-6.5L13 2z') },
   { to: '/regions', label: '分区浏览', icon: icon('M3 3h7v7H3V3zm11 0h7v7h-7V3zM3 14h7v7H3v-7zm11 0h7v7h-7v-7z') },
-  { to: '/feed', label: '刷视频', icon: icon('M12 3v18M6 8l6-5 6 5M6 16l6 5 6-5') }
+  { to: '/feed', label: '刷视频', icon: icon('M12 3v18M6 8l6-5 6 5M6 16l6 5 6-5') },
+  { to: '/live', label: '直播', icon: icon('M23 7l-7 5 7 5V7zM14 5H3a2 2 0 00-2 2v10a2 2 0 002 2h11a2 2 0 002-2V7a2 2 0 00-2-2z') }
 ]
 
 const NAV_USER: NavItem[] = [
@@ -380,7 +381,7 @@ export function Layout(): JSX.Element {
 
           <div className={styles.sidebarFooter}>
             <div className={styles.tip}>第三方客户端 · 仅供学习</div>
-            <div className={styles.version}>v1.4.41</div>
+            <div className={styles.version}>v1.5.0</div>
           </div>
         </aside>
 

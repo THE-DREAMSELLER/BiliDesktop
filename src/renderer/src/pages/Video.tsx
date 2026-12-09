@@ -18,6 +18,12 @@ import { CoinDialog } from '../components/CoinDialog'
 import { NotInterestedDialog } from '../components/NotInterestedDialog'
 import { ErrorState, Spinner } from '../components/ui'
 import { useApp } from '../lib/context'
+import {
+  setPluginHost,
+  setPluginVideoContext,
+  setPluginDanmaku,
+  setPluginTime
+} from '../lib/pluginRuntime'
 import { avatarUrl, buildQualities, formatCount, formatDuration, formatRelativeTime, imageUrl, resolveQuality, unwrap } from '../lib/format'
 import styles from './Video.module.css'
 
@@ -216,20 +222,35 @@ export function VideoPage(): JSX.Element {
       setDanmakuError('')
       try {
         // aid 用于弹幕新接口的 pid 参数；用 ref 读取避免闭包拿到旧值
-        setDanmaku(
-          unwrap(
-            await window.bili.danmaku({
-              cid: targetCid,
-              aid: aidRef.current,
-              // 传时长让主进程精确计算分段数，避免"空段提前终止"导致弹幕缺失
-              duration: detailRef.current?.duration
-            })
-          )
+        const list = unwrap(
+          await window.bili.danmaku({
+            cid: targetCid,
+            aid: aidRef.current,
+            // 传时长让主进程精确计算分段数，避免"空段提前终止"导致弹幕缺失
+            duration: detailRef.current?.duration
+          })
         )
+        setDanmaku(list)
+        // 同步给插件系统（自动跳伞等插件要读弹幕）
+        setPluginDanmaku(list.map((d) => ({ text: d.text, time: d.time })))
+        /* 弹幕到位后再通知一次插件。
+         * 时序问题：onVideoChange 在 detail 加载完就触发了，那时弹幕还没拉回来，
+         * 插件读 getDanmaku() 会拿到空数组从而跳过解析。
+         * 这里在弹幕填充后重新触发一次，插件就能拿到完整数据。 */
+        const meta = detailRef.current
+        if (meta) {
+          setPluginVideoContext({
+            bvid: meta.bvid,
+            cid: targetCid,
+            title: meta.title,
+            duration: meta.duration ?? 0
+          })
+        }
       } catch (err) {
         /* 弹幕拉取失败要让用户知道，否则会以为「这个视频没弹幕」。
          * 清空列表是对的（避免显示旧视频的弹幕），但必须给提示。 */
         setDanmaku([])
+        setPluginDanmaku([])
         setDanmakuError((err as Error).message || '弹幕加载失败')
       }
     },
@@ -517,6 +538,30 @@ export function VideoPage(): JSX.Element {
     setSeekRequest({ time, nonce: Date.now() })
   }, [])
 
+  /* ---------- 插件上下文同步 ----------
+   * 插件（如自动跳伞）需要知道当前视频和播放进度才能工作。
+   * 这里把宿主能力注册进去，插件就能调用 seekTo / toast。 */
+  useEffect(() => {
+    setPluginHost({
+      seek: (sec: number) => setSeekRequest({ time: sec, nonce: Date.now() }),
+      toast: (msg: string) => toast(msg, 'info')
+    })
+  }, [toast])
+
+  /* 视频信息变化时通知插件 */
+  useEffect(() => {
+    if (!detail) {
+      setPluginVideoContext(null)
+      return
+    }
+    setPluginVideoContext({
+      bvid: detail.bvid,
+      cid,
+      title: detail.title,
+      duration: detail.duration ?? 0
+    })
+  }, [detail, cid])
+
   /** 不感兴趣：打开原因选择弹窗 */
   const handleNotInterested = (): void => setShowNi(true)
 
@@ -695,6 +740,7 @@ export function VideoPage(): JSX.Element {
             preferHiRes={settings.hiResAudio !== false}
             onToggleHiRes={() => void updateSettings({ hiResAudio: settings.hiResAudio === false })}
             onEnded={handleEnded}
+            onProgress={(t, d) => setPluginTime(t, d)}
             onControlsHiddenChange={setCursorHidden}
             /* 倒计时浮层出现时强制显示控制栏与光标，
              * 否则用户看不到鼠标指针，无法准确点击「立即播放/取消」 */

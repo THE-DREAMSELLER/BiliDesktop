@@ -7,6 +7,69 @@
 
 ---
 
+## [1.5.0] - 2026-12-09
+
+这个版本把「直播」分区重新加了回来，并引入了插件系统。两者是配套的：
+直播弹幕要能实时收到，插件才能拿到数据做自动跳伞。
+
+### 新增
+
+- **直播分区**：侧边栏「直播」恢复，功能比之前删掉的版本完整
+  - 分区浏览：12 个父分区 + 各分区下的子分区（共 400+ 个），点选即筛
+  - 推荐直播：进页面默认展示热门推荐，下拉自动加载更多
+  - 直播间播放：HLS 拉流（原画），支持画质标识与实时在线人数
+  - **实时弹幕**：接入 B 站 WebSocket 弹幕协议，支持
+    普通弹幕 / 礼物 / 醒目留言（SC）/ 上舰 / 进场 / 点赞 / 公告
+  - 弹幕侧栏：按类型着色，粉丝勋章、等级、SC 金额都渲染出来
+  - 连接状态指示：右上角显示「已连接 / 连接中 / 断开」并自动重连
+- **插件系统**：可导入第三方插件，扩展播放器行为
+  - 插件目录：`%APPDATA%/bili-desktop/plugins/<插件id>/`
+  - 清单文件 `plugin.json`：id / name / version / permissions / settings
+  - 宿主 API：`getVideo` `getCurrentTime` `seekTo` `getDanmaku`
+    `onVideoChange` `onTimeUpdate` `toast` `getSetting` `setSetting` `storage`
+  - 设置页新增「插件」面板：启停、改设置、导入目录、删除、查看推荐仓库
+  - 插件代码用 Blob URL + 动态 import 加载（CSP 只放开 `blob:`，
+    不开 `unsafe-eval`）
+- **自动跳伞插件（内置）**：识别弹幕里的「空降 1:30」并自动跳转
+  - 解析器支持 `空降1:30` / `空投 3:00` / `跳到 1分30秒` / `空降90秒`
+    / `正片 0:30` / `1:30开始高能` / `空降 1:02:30`
+  - 同目标时间的多条弹幕会自动聚类，人越多置信度越高
+  - 三层误判防护：非时间语境词（弹幕/播放量/粉丝/点赞…）、
+    目标时间越界、往前跳过远
+  - 可配置：自动跳转开关、最低置信度、跳转后提示
+  - 可扩展：`docs/plugin-template/` 提供插件模板
+
+### 修复
+
+- **直播弹幕连不上（1006）**：认证包的 `uid` 一直传 0，但 B 站会按
+  token 绑定的会话校验 uid，对不上就静默断开。改成从 Cookie 的
+  `DedeUserID` 取真实 uid 后认证立即返回 `{"code":0}`
+- **`ws` 库不能打包**：`ws` 会 try/catch 地 require 两个可选原生模块
+  `bufferutil` / `utf-8-validate`，被 rollup 打包后这些 require 被提升
+  到模块顶层，抛错时机和 ws 预期不符，表现为连接能 open 但认证包发不
+  出去。改为把 `ws` 整体走 external，并放进 `dependencies`
+- **插件代码被 CSP 拦截**：原来用 `new Function` 执行插件，被
+  `script-src 'self'` 拒绝（`EvalError`）。改用 Blob URL + 动态 import
+- **插件永远拿不到弹幕**：宿主是「视频元信息好了 → 通知插件 → 弹幕才
+  拉回来」的顺序，插件第一次 `onVideoChange` 时弹幕还是空的。修复两处：
+  `setPluginDanmaku` 在弹幕到位后补发一次通知；插件侧在没拿到弹幕时
+  不认领 `currentKey`，避免后续通知被去重挡掉
+- **插件启用状态丢失**：`initPlugins()` 从未被调用，导致每次启动都读不
+  到 `plugins-data.json`，启用状态与设置全部回退默认值
+- **内置插件 bug 修不好**：原来只在「文件不存在」时写入，老用户永远拿
+  不到修复。改为按版本号比较，内置版本更新时覆盖 `index.js`
+- 直播间列表接口 `xlive/web-interface/v1/second/getListByArea` 恒返回
+  `-352`，改用老的 `room/v1/area/getRoomList`
+
+### 优化
+
+- `getDanmuInfo` 补上 WBI 签名（不带签名会返回 `-352`）
+- 直播弹幕按 `protover: 3`（brotli）解压，兼容 zlib 与明文回退
+- 插件设置项支持 `boolean` / `number` / `string` / `select` 四种类型，
+  设置页按类型渲染对应控件
+
+---
+
 ## [1.4.41] - 2026-12-09
 
 ### 修复

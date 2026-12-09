@@ -300,6 +300,89 @@ export interface VideoShot {
   times: number[]
 }
 
+/* ========================= 直播 ========================= */
+
+/** 直播分区（一级 + 二级） */
+export interface LiveArea {
+  id: number
+  name: string
+  pic: string
+  subs: { id: number; name: string; parentId: number }[]
+}
+
+/** 直播间（列表项） */
+export interface LiveRoom {
+  roomId: number
+  uid: number
+  title: string
+  uname: string
+  face: string
+  cover: string
+  online: number
+  areaName: string
+  areaId: number
+  /** 「xx人看过」之类的文案 */
+  watched: string
+}
+
+/** 直播播放地址 */
+export interface LivePlayInfo {
+  url: string
+  /** hls = m3u8（用 hls.js），flv = 原生 video */
+  type: 'hls' | 'flv'
+  quality: string
+  qualityDesc: { qn: number; desc: string }[]
+  codec: string
+  liveStatus: number
+}
+
+/** 弹幕服务器配置 */
+export interface LiveDanmuConf {
+  token: string
+  hosts: { host: string; wssPort: number; wsPort: number }[]
+}
+
+/** 直播弹幕消息（主进程解析后推给渲染进程的统一结构） */
+export interface LiveDanmuMsg {
+  /** 消息类型 */
+  type: 'danmaku' | 'gift' | 'superchat' | 'enter' | 'like' | 'guard' | 'notice'
+  /** 用户昵称 */
+  uname: string
+  /** 用户头像（部分消息带） */
+  face?: string
+  /** 用户 mid */
+  uid?: number
+  /** 文本内容（弹幕内容 / 礼物描述 / SC 内容） */
+  text: string
+  /** 弹幕颜色（十进制 RGB） */
+  color?: number
+  /** 粉丝勋章名 + 等级 */
+  medalName?: string
+  medalLevel?: number
+  /** 是否房管 / 舰长等身份标记 */
+  isAdmin?: boolean
+  isVip?: boolean
+  /** 礼物数量 / 价格 */
+  giftCount?: number
+  giftPrice?: number
+  /** SC 金额（元） */
+  scPrice?: number
+  /** 舰长等级 1=总督 2=提督 3=舰长 */
+  guardLevel?: number
+  /** 时间戳 */
+  ts: number
+}
+
+/** 直播间统计信息 */
+export interface LiveRoomStats {
+  /** 在线人气值 */
+  online: number
+  /** 看过人数 */
+  watched: number
+  /** 点赞数 */
+  liked: number
+}
+
 /** 应用设置 */
 export interface AppSettings {
   theme: 'light' | 'dark' | 'system'

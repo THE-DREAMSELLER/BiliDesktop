@@ -3,10 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- CSP：禁止远程脚本；图片/媒体允许 B 站 http 与 https 资源（B 站 CDN 部分返回 http 地址） -->
+    <!--
+      CSP 说明：
+        - script-src 允许 'self' 与 blob:
+          插件代码是用户本地文件，需要能执行。这里用 Blob URL + 动态 import()
+          的方式加载，比直接开 'unsafe-eval' 更收敛 —— 不允许字符串当脚本求值，
+          只允许从同源 Blob 加载模块。
+        - img-src / media-src 放开 http + https，因为 B 站 CDN 部分资源是 http
+        - connect-src 放开 ws:，直播弹幕虽然是主进程连的，但留作兜底
+    -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' blob: https: http:; connect-src 'self' https: http: ws:; font-src 'self' data:;"
+      content="default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' blob: https: http:; connect-src 'self' https: http: ws: wss:; font-src 'self' data:;"
     />
     <title>BiliDesktop · 哔哩哔哩桌面客户端</title>
   </head>

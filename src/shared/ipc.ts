@@ -101,6 +101,35 @@ export const IPC = {
   SETTINGS_SET: 'settings:set',
   SETTINGS_PICK_DIR: 'settings:pick-dir',
 
+  // ---- 直播 ----
+  LIVE_AREAS: 'live:areas',
+  LIVE_RECOMMEND: 'live:recommend',
+  LIVE_BY_AREA: 'live:by-area',
+  LIVE_ROOM_INFO: 'live:room-info',
+  LIVE_ANCHOR: 'live:anchor',
+  LIVE_PLAY: 'live:play',
+  LIVE_DANMU_START: 'live:danmu-start',
+  LIVE_DANMU_STOP: 'live:danmu-stop',
+  /** 主进程 → 渲染进程：弹幕消息 */
+  LIVE_DANMU_MSG: 'live:danmu-msg',
+  /** 主进程 → 渲染进程：在线人数等统计 */
+  LIVE_DANMU_STATS: 'live:danmu-stats',
+  /** 主进程 → 渲染进程：连接状态 */
+  LIVE_DANMU_STATUS: 'live:danmu-status',
+
+  // ---- 插件 ----
+  PLUGIN_LIST: 'plugin:list',
+  PLUGIN_SET_ENABLED: 'plugin:set-enabled',
+  PLUGIN_SET_SETTING: 'plugin:set-setting',
+  PLUGIN_REMOVE: 'plugin:remove',
+  PLUGIN_IMPORT: 'plugin:import',
+  PLUGIN_OPEN_DIR: 'plugin:open-dir',
+  PLUGIN_STORAGE_GET: 'plugin:storage-get',
+  PLUGIN_STORAGE_SET: 'plugin:storage-set',
+  PLUGIN_STORAGE_REMOVE: 'plugin:storage-remove',
+  PLUGIN_LOG: 'plugin:log',
+  PLUGIN_READ_SOURCE: 'plugin:read-source',
+
   // ---- 窗口 ----
   WINDOW_MINIMIZE: 'window:minimize',
   WINDOW_MAXIMIZE: 'window:maximize',

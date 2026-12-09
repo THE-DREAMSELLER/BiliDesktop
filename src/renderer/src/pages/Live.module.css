@@ -1,0 +1,672 @@
+/* ================= 直播页 ================= */
+
+.page {
+  padding: 20px 24px 40px;
+  max-width: 1600px;
+  margin: 0 auto;
+}
+
+.header {
+  margin-bottom: 16px;
+}
+
+.title {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text);
+  margin: 0 0 4px;
+}
+
+.subtitle {
+  font-size: 13px;
+  color: var(--text-3);
+  margin: 0;
+}
+
+/* ---------- 分区栏 ---------- */
+.areaBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.areaChip {
+  padding: 6px 14px;
+  font-size: 13px;
+  border-radius: 999px;
+  color: var(--text-2);
+  background: var(--bg-elevated);
+  border: 1px solid transparent;
+  transition: all var(--dur-fast) var(--ease-out);
+  white-space: nowrap;
+}
+
+.areaChip:hover {
+  color: var(--pink);
+  border-color: var(--pink-soft);
+}
+
+.areaActive {
+  background: var(--pink);
+  color: #fff;
+  font-weight: 600;
+}
+
+.areaActive:hover {
+  color: #fff;
+}
+
+.subAreaBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  background: var(--bg-elevated);
+  border-radius: var(--radius-md);
+}
+
+.subChip {
+  padding: 4px 10px;
+  font-size: 12px;
+  border-radius: 6px;
+  color: var(--text-3);
+  transition: all var(--dur-fast) var(--ease-out);
+}
+
+.subChip:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.subActive {
+  background: var(--pink-soft);
+  color: var(--pink);
+  font-weight: 600;
+}
+
+/* ---------- 房间网格 ---------- */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: var(--bg-elevated);
+  transition: transform var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out);
+  content-visibility: auto;
+  contain-intrinsic-size: 240px 220px;
+}
+
+.card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-md);
+}
+
+.coverWrap {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  background: var(--bg-active);
+  overflow: hidden;
+}
+
+.cover {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform var(--dur-slow) var(--ease-out);
+}
+
+.card:hover .cover {
+  transform: scale(1.04);
+}
+
+.onlineBadge {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 2px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.65);
+  border-radius: 999px;
+  backdrop-filter: blur(4px);
+  font-variant-numeric: tabular-nums;
+}
+
+.areaBadge {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  padding: 2px 8px;
+  font-size: 11px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  border-radius: 4px;
+  backdrop-filter: blur(4px);
+}
+
+.cardBody {
+  padding: 10px 12px 12px;
+}
+
+.cardTitle {
+  font-size: 13.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 2.8em;
+}
+
+.cardMeta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.cardFace {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.cardUname {
+  font-size: 12px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.empty {
+  padding: 80px 20px;
+  text-align: center;
+  color: var(--text-3);
+}
+
+.emptyIcon {
+  font-size: 40px;
+  margin-bottom: 12px;
+}
+
+.loadMore {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.noMore {
+  padding: 24px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+/* ================= 播放页 ================= */
+.playerPage {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  padding: 12px 20px 20px;
+}
+
+.playerHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.backBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font-size: 13px;
+  color: var(--text-2);
+  border-radius: 999px;
+  background: var(--bg-elevated);
+  transition: all var(--dur-fast) var(--ease-out);
+}
+
+.backBtn:hover {
+  color: var(--pink);
+  background: var(--pink-soft);
+}
+
+.headerMeta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.liveBadge {
+  padding: 3px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fff;
+  background: linear-gradient(135deg, #ff5c8a, #fc8bab);
+  border-radius: 999px;
+}
+
+.headerArea {
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+.playerBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 16px;
+  flex: 1;
+  min-height: 0;
+}
+
+.videoSide {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.videoWrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  background: #000;
+}
+
+.videoLoading,
+.videoError {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 13.5px;
+  background: #0a0a0a;
+}
+
+.errorIcon {
+  font-size: 32px;
+}
+
+.retryBtn {
+  padding: 6px 20px;
+  font-size: 13px;
+  color: #fff;
+  background: var(--pink);
+  border-radius: 999px;
+}
+
+.retryBtn:hover {
+  background: var(--pink-hover);
+}
+
+.roomInfo {
+  margin-top: 14px;
+  padding: 14px 16px;
+  background: var(--bg-elevated);
+  border-radius: var(--radius-md);
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.roomTitleRow {
+  margin-bottom: 10px;
+}
+
+.roomTitle {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text);
+  margin: 0;
+  line-height: 1.4;
+}
+
+.roomStats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 12.5px;
+  color: var(--text-3);
+  margin-bottom: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.connTag {
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+}
+
+.connTag[data-state='open'] {
+  color: #2ecc71;
+  background: rgba(46, 204, 113, 0.12);
+}
+
+.connTag[data-state='connecting'] {
+  color: #f39c12;
+  background: rgba(243, 156, 18, 0.12);
+}
+
+.connTag[data-state='error'],
+.connTag[data-state='closed'] {
+  color: #e74c3c;
+  background: rgba(231, 76, 60, 0.12);
+}
+
+.anchorRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.anchorFace {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.anchorInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.anchorName {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.anchorDesc {
+  font-size: 12px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- 弹幕栏 ---------- */
+.danmakuSide {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-elevated);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  min-height: 0;
+}
+
+.danmakuHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.danmakuActions {
+  display: flex;
+  gap: 6px;
+}
+
+.toggleBtn {
+  padding: 3px 10px;
+  font-size: 11.5px;
+  border-radius: 999px;
+  color: var(--text-3);
+  border: 1px solid var(--border);
+}
+
+.toggleBtn:hover {
+  color: var(--pink);
+  border-color: var(--pink-soft);
+}
+
+.toggleOn {
+  color: var(--pink);
+  background: var(--pink-soft);
+  border-color: transparent;
+}
+
+.danmakuList {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 12px;
+  min-height: 0;
+  scrollbar-width: thin;
+}
+
+.danmakuEmpty {
+  padding: 40px 12px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+.danmakuItem {
+  margin-bottom: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+/* 普通弹幕 */
+.chatItem {
+  display: inline;
+}
+
+.medal {
+  display: inline-block;
+  padding: 0 4px;
+  margin-right: 4px;
+  font-size: 10.5px;
+  color: #fff;
+  background: linear-gradient(135deg, #f093fb, #f5576c);
+  border-radius: 3px;
+  vertical-align: middle;
+}
+
+.adminBadge {
+  display: inline-block;
+  padding: 0 4px;
+  margin-right: 4px;
+  font-size: 10.5px;
+  color: #fff;
+  background: #e74c3c;
+  border-radius: 3px;
+  vertical-align: middle;
+}
+
+.chatName {
+  color: var(--text-3);
+}
+
+.chatText {
+  color: var(--text);
+}
+
+/* 礼物 */
+.giftItem {
+  padding: 4px 8px;
+  background: linear-gradient(90deg, rgba(252, 139, 171, 0.15), transparent);
+  border-left: 2px solid var(--pink);
+  border-radius: 4px;
+  font-size: 12.5px;
+}
+
+.giftUser {
+  color: var(--pink);
+  font-weight: 600;
+}
+
+.giftText {
+  color: var(--text-2);
+}
+
+.giftPrice {
+  margin-left: 6px;
+  color: #f39c12;
+  font-size: 11.5px;
+}
+
+/* 舰长 */
+.guardItem {
+  padding: 4px 8px;
+  background: linear-gradient(90deg, rgba(243, 156, 18, 0.15), transparent);
+  border-left: 2px solid #f39c12;
+  border-radius: 4px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.guardBadge {
+  display: inline-block;
+  padding: 0 6px;
+  margin-right: 4px;
+  font-size: 10.5px;
+  color: #fff;
+  background: #f39c12;
+  border-radius: 3px;
+}
+
+.guardUser {
+  color: #f39c12;
+  font-weight: 600;
+}
+
+/* 进场 / 点赞 */
+.enterItem {
+  font-size: 12px;
+  color: var(--text-3);
+  opacity: 0.85;
+}
+
+.enterUser {
+  color: var(--text-2);
+}
+
+.enterText {
+  color: var(--text-3);
+}
+
+/* SC */
+.scItem {
+  padding: 8px 10px;
+  background: linear-gradient(135deg, rgba(252, 139, 171, 0.18), rgba(255, 200, 220, 0.08));
+  border-radius: 6px;
+  border: 1px solid rgba(252, 139, 171, 0.3);
+}
+
+.scHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.scFace {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.scName {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--pink);
+}
+
+.scPrice {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 700;
+  color: #f39c12;
+}
+
+.scText {
+  font-size: 13px;
+  color: var(--text);
+  line-height: 1.5;
+}
+
+/* 系统提示 */
+.noticeItem {
+  padding: 3px 0;
+  font-size: 12px;
+  color: var(--text-3);
+  font-style: italic;
+}
+
+.danmakuInput {
+  padding: 8px 10px;
+  border-top: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.input {
+  width: 100%;
+  padding: 7px 12px;
+  font-size: 12.5px;
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+
+.input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* 窄屏：弹幕栏下移 */
+@media (max-width: 1100px) {
+  .playerBody {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(240px, 1fr);
+  }
+}

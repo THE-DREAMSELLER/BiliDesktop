@@ -2,14 +2,29 @@
  * IPC 处理器注册：把 B 站接口能力暴露给渲染进程
  */
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { existsSync, mkdirSync, readFileSync } from 'fs'
+import { join, resolve } from 'path'
 import { IPC } from '../shared/ipc'
 import * as content from './bili/content'
 import * as extras from './bili/extras'
 import * as user from './bili/user'
 import * as message from './bili/message'
-import { BiliApiError } from './bili/http'
+import * as live from './bili/live'
+import { getOrCreateDanmuClient, closeDanmuClient, closeAllDanmuClients } from './bili/liveDanmu'
+import { BiliApiError, getCookieHeader } from './bili/http'
 import { cancelDownload, startDownload, refreshTaskFiles, removeTask, clearFinishedTasks } from './download'
 import { getSettings, saveSettings } from './settings'
+import {
+  scanPlugins,
+  getPluginStates,
+  setPluginEnabled,
+  setPluginSetting,
+  removePlugin,
+  importPluginFromDir,
+  pluginStorageGet,
+  pluginStorageSet,
+  pluginStorageRemove
+} from './plugins'
 import type { AppSettings } from '../shared/types'
 
 type WindowGetter = () => BrowserWindow | null
@@ -319,6 +334,154 @@ export function registerIpcHandlers(getWindow: WindowGetter): void {
       return true
     })
   )
+
+  // ============ 直播 ============
+  ipcMain.handle(IPC.LIVE_AREAS, () => safe(() => live.fetchLiveAreas()))
+
+  ipcMain.handle(IPC.LIVE_RECOMMEND, (_e, p: { page?: number; pageSize?: number }) =>
+    safe(() => live.fetchLiveRecommend(p ?? {}))
+  )
+
+  ipcMain.handle(
+    IPC.LIVE_BY_AREA,
+    (_e, p: { parentAreaId?: number; areaId?: number; page?: number; pageSize?: number }) =>
+      safe(() => live.fetchLiveByArea(p ?? {}))
+  )
+
+  ipcMain.handle(IPC.LIVE_ROOM_INFO, (_e, roomId: number) =>
+    safe(() => live.fetchLiveRoomInfo(roomId))
+  )
+
+  ipcMain.handle(IPC.LIVE_ANCHOR, (_e, uid: number) => safe(() => live.fetchLiveAnchor(uid)))
+
+  ipcMain.handle(IPC.LIVE_PLAY, (_e, roomId: number) => safe(() => live.fetchLivePlayUrl(roomId)))
+
+  /* 弹幕连接：主进程持有 WebSocket，解析后把统一结构推给渲染进程。
+   * 这样做的好处是解压（zlib/brotli）和二进制解析不用在渲染进程做，
+   * 也不受页面切走时的节流影响。 */
+  ipcMain.handle(IPC.LIVE_DANMU_START, (e, roomId: number) =>
+    safe(async () => {
+      const win = BrowserWindow.fromWebContents(e.sender)
+      const client = getOrCreateDanmuClient(roomId)
+
+      // 先清掉旧监听，避免重复连接时叠加
+      client.removeAllListeners('message')
+      client.removeAllListeners('stats')
+      client.removeAllListeners('status')
+
+      client.on('message', (msg) => {
+        if (win && !win.isDestroyed()) {
+          win.webContents.send(IPC.LIVE_DANMU_MSG, { roomId, msg })
+        }
+      })
+      client.on('stats', (stats) => {
+        if (win && !win.isDestroyed()) {
+          win.webContents.send(IPC.LIVE_DANMU_STATS, { roomId, stats })
+        }
+      })
+      client.on('status', (state: string, detail?: string) => {
+        if (win && !win.isDestroyed()) {
+          win.webContents.send(IPC.LIVE_DANMU_STATUS, { roomId, state, detail })
+        }
+      })
+
+      void client.connect()
+      return true
+    })
+  )
+
+  ipcMain.handle(IPC.LIVE_DANMU_STOP, (_e, roomId: number) =>
+    safe(async () => {
+      closeDanmuClient(roomId)
+      return true
+    })
+  )
+
+  ipcMain.handle(IPC.PLUGIN_LIST, () => safe(async () => scanPlugins()))
+
+  ipcMain.handle(IPC.PLUGIN_SET_ENABLED, (_e, p: { id: string; enabled: boolean }) =>
+    safe(async () => setPluginEnabled(p.id, p.enabled))
+  )
+
+  ipcMain.handle(
+    IPC.PLUGIN_SET_SETTING,
+    (_e, p: { id: string; key: string; value: boolean | string | number }) =>
+      safe(async () => setPluginSetting(p.id, p.key, p.value))
+  )
+
+  ipcMain.handle(IPC.PLUGIN_REMOVE, (_e, id: string) => safe(async () => removePlugin(id)))
+
+  ipcMain.handle(IPC.PLUGIN_IMPORT, async (e) =>
+    safe(async () => {
+      const win = BrowserWindow.fromWebContents(e.sender)
+      const result = await dialog.showOpenDialog(win ?? undefined!, {
+        title: '选择插件目录（含 plugin.json）',
+        properties: ['openDirectory']
+      })
+      if (result.canceled || result.filePaths.length === 0) {
+        return { ok: false, error: '已取消' }
+      }
+      return importPluginFromDir(result.filePaths[0])
+    })
+  )
+
+  ipcMain.handle(IPC.PLUGIN_OPEN_DIR, () =>
+    safe(async () => {
+      const dir = join(app.getPath('userData'), 'plugins')
+      if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
+      await shell.openPath(dir)
+      return true
+    })
+  )
+
+  ipcMain.handle(IPC.PLUGIN_STORAGE_GET, (_e, p: { id: string; key: string }) =>
+    safe(async () => pluginStorageGet(p.id, p.key))
+  )
+
+  ipcMain.handle(
+    IPC.PLUGIN_STORAGE_SET,
+    (_e, p: { id: string; key: string; value: unknown }) =>
+      safe(async () => {
+        pluginStorageSet(p.id, p.key, p.value)
+        return true
+      })
+  )
+
+  ipcMain.handle(IPC.PLUGIN_STORAGE_REMOVE, (_e, p: { id: string; key: string }) =>
+    safe(async () => {
+      pluginStorageRemove(p.id, p.key)
+      return true
+    })
+  )
+
+  ipcMain.handle(IPC.PLUGIN_LOG, (_e, p: { id: string; args: unknown[] }) =>
+    safe(async () => {
+      // 插件日志落到主进程控制台，便于排查
+      console.log(`[plugin:${p.id}]`, ...p.args)
+      return true
+    })
+  )
+
+  /* 读取插件源码。渲染进程不能直接读 fs，所以由主进程读好传过去。
+   * 只允许读已扫描到的插件目录内的文件，防目录穿越。 */
+  ipcMain.handle(IPC.PLUGIN_READ_SOURCE, (_e, id: string) =>
+    safe(async () => {
+      const st = getPluginStates().find((s) => s.manifest.id === id)
+      if (!st) throw new Error('插件不存在')
+      const mainPath = join(st.dir, st.manifest.main)
+      // 确认目标文件确实在插件目录内
+      const normalized = resolve(mainPath)
+      const base = resolve(st.dir)
+      if (!normalized.startsWith(base)) throw new Error('非法的插件入口路径')
+      if (!existsSync(normalized)) throw new Error('入口文件不存在')
+      return readFileSync(normalized, 'utf8')
+    })
+  )
+
+  // 应用退出时断开所有直播弹幕连接
+  app.on('before-quit', () => {
+    closeAllDanmuClients()
+  })
 
   // ============ 设置 ============
   ipcMain.handle(IPC.SETTINGS_GET, () => safe(async () => getSettings()))

@@ -1,6 +1,6 @@
 {
   "name": "bili-desktop",
-  "version": "1.4.41",
+  "version": "1.5.0",
   "packageManager": "pnpm@9.15.4",
   "description": "第三方哔哩哔哩桌面客户端 · Electron + React + TypeScript",
   "main": "out/main/index.js",
@@ -34,16 +34,19 @@
     "dist:win": "electron-vite build && electron-builder --win"
   },
   "dependencies": {
+    "ws": "^8.18.0",
     "electron-updater": "^6.3.9"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
     "@types/react": "^18.3.17",
     "@types/react-dom": "^18.3.5",
+    "@types/ws": "^8.5.13",
     "@vitejs/plugin-react": "^4.3.4",
     "electron": "^33.3.1",
     "electron-builder": "^25.1.8",
     "electron-vite": "^2.3.0",
+    "hls.js": "^1.7.4",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.28.0",

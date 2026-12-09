@@ -294,6 +294,22 @@ async function ensureMixinKey(): Promise<string> {
 }
 
 /**
+ * 生成带 WBI 签名的查询串（供直播等非标准域名的接口复用）。
+ *
+ * 点播接口走 request() 时会自动签名，但直播用的是 api.live.bilibili.com
+ * 这套独立域名，没法复用 request()，所以单独暴露一个签名函数。
+ * 典型用法：弹幕服务器配置接口，不带签名会返回 -352 风控。
+ */
+export async function getWbiSigned(params: Record<string, string | number>): Promise<string> {
+  const mixinKey = await ensureMixinKey()
+  const signed = signParams(mixinKey, params)
+  return Object.keys(signed)
+    .sort()
+    .map((k) => `${encodeURIComponent(k)}=${encodeURIComponent(signed[k])}`)
+    .join('&')
+}
+
+/**
  * 请求 B 站 API 并解包 data 字段。
  * 若接口返回需要 WBI 的错误码（-403 / -352），会自动刷新密钥重试一次。
  */
