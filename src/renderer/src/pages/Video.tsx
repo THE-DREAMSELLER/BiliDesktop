@@ -748,6 +748,17 @@ export function VideoPage(): JSX.Element {
             holdBoost
             boostRate={2}
           />
+        ) : playLoading ? (
+          /* 加载中显示占位，不要显示错误态。
+           *
+           * 原来这里只有「有 playInfo」和「没有 playInfo」两个分支，
+           * 没有 playInfo 一律渲染「⚠️ 无法获取播放地址」。
+           * 结果每次点开视频都会先闪一下这句报错，再切到播放器 ——
+           * 用户看到的就是「点开视频会闪过一瞬间的无法加载视频地址」。 */
+          <div className={styles.playerLoading}>
+            <Spinner size={30} />
+            <p>正在获取播放地址…</p>
+          </div>
         ) : (
           <div className={styles.playError}>
             <div>⚠️</div>

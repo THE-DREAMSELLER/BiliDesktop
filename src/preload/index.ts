@@ -158,6 +158,7 @@ const api = {
   dynamicSpace: (params: { mid: number; offset?: string }) =>
     invoke<{ list: DynamicItem[]; offset: string; hasMore: boolean }>(IPC.DYNAMIC_SPACE, params),
   dynamicDetail: (id: string) => invoke<DynamicItem | null>(IPC.DYNAMIC_DETAIL, id),
+
   dynamicLike: (params: { dynamicId: string; like: boolean }) =>
     invoke<void>(IPC.DYNAMIC_LIKE, params),
 

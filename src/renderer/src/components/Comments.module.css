@@ -93,6 +93,14 @@
   border-color: var(--pink);
 }
 
+/* 清掉 global.css 里 input:focus-visible 的 2px 粉色 outline。
+ * 这里已经有 .input:focus 的粉色 border 作为焦点反馈，
+ * 再叠一层方角 outline 就变成「圆角粉框套方角粉框」的双重外框了。 */
+.input:focus-visible {
+  outline: none;
+  outline-offset: 0;
+}
+
 .sendBtn {
   flex-shrink: 0;
   padding: 9px 20px;

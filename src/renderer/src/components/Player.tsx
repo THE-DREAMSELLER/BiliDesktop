@@ -180,8 +180,12 @@ export function Player({
   /** 用户是否主动静音过。浏览器自动播放策略会擅自把 muted 置 true，
    *  只有用户主动点过静音才应该保持静音，否则每次换源都强制取消静音。 */
   const userMutedRef = useRef(false)
-  /** 最新音量（换源恢复时用） */
-  const volumeRef = useRef(0.8)
+  /** 最新音量（换源恢复时用）。
+   *
+   * 初值必须和上面的 volume state 一致 —— 原来写死 0.8，
+   * 于是「用户在设置里把默认音量调成 30%，换源后却被恢复成 80%」
+   * 这种情况就会发生，而且 UI 滑块还停在 30%，与实际音量对不上。 */
+  const volumeRef = useRef(volume)
   /** 源切换/缓冲中显示轻量加载指示 */
   const [waitingData, setWaitingData] = useState(false)
   /** 是否正在长按倍速（用于显示提示） */
@@ -1321,6 +1325,28 @@ export function Player({
     // 每 2 秒强制同步一次音频（防止长期漂移）
     const syncTimer = setInterval(syncAudio, 2000)
 
+    /* 挂载时把「用户偏好音量」真正写到 <video> 元素上。
+     *
+     * 坑：<video> 新建时 volume 恒为 1.0，而 React 里的 volume state
+     * 是 settings.defaultVolume（默认 0.8）。之前没有任何地方做这个对齐，
+     * 于是：
+     *   - 第一次播放实际是 100% 音量，UI 却显示 80%
+     *   - 用户把滑块拖到 30%，state 变了、设置也写了，
+     *     但换视频后新元素又是 1.0，UI 却从设置读到 30%
+     *     → 「切个分区音量自己变大、UI 还是小的」
+     * 这里在挂载时显式写入一次，让实际音量与 UI/设置三者一致。 */
+    if (!userMutedRef.current) {
+      video.volume = volumeRef.current
+      video.muted = false
+    } else {
+      video.volume = volumeRef.current
+      video.muted = true
+    }
+    if (audio) {
+      audio.volume = video.volume
+      audio.muted = video.muted
+    }
+
     return () => {
       video.removeEventListener('timeupdate', onTimeUpdate)
       video.removeEventListener('loadedmetadata', onLoaded)
@@ -1617,6 +1643,9 @@ export function Player({
             audioRef.current.muted = video.muted
           }
           volumeRef.current = next
+          /* 键盘调音量也要记住，否则「用 ↑↓ 调好的音量，换个视频就丢」
+           * 而拖滑块却记得 —— 同一个功能两套行为，很割裂。 */
+          void updateSettings({ defaultVolume: next, defaultMuted: next === 0 })
           // 显示轻量音量提示（右下角小条，不遮挡画面）
           showVolumeHint(next)
           break

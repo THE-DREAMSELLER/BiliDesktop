@@ -673,7 +673,13 @@ export interface DynamicItem {
     play: number
     danmaku: number
   }
-  stat: { comment: number; forward: number; like: number }
+  stat: {
+    comment: number
+    forward: number
+    like: number
+    /** 当前登录用户是否已点赞（未登录恒为 false） */
+    liked?: boolean
+  }
 }
 
 export interface FollowState {

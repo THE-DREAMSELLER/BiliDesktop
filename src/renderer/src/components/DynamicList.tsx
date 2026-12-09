@@ -353,7 +353,10 @@ function DynamicCard({
   onOpenDetail: () => void
 }): JSX.Element {
   const { user, toast, openLogin } = useApp()
-  const [liked, setLiked] = useState(false)
+  /* 初值用接口返回的真实点赞状态，而不是恒 false。
+   * 否则刷新页面后已经点过赞的动态会显示成未点赞，
+   * 用户再点一下反而是「取消点赞」，观感就是点赞没生效。 */
+  const [liked, setLiked] = useState(() => Boolean(item.stat.liked))
   const [likeCount, setLikeCount] = useState(item.stat.like)
   const [busy, setBusy] = useState(false)
   const [preview, setPreview] = useState<string | null>(null)
@@ -370,7 +373,7 @@ function DynamicCard({
     try {
       unwrap(await window.bili.dynamicLike({ dynamicId: item.id, like: next }))
       setLiked(next)
-      setLikeCount((c) => c + (next ? 1 : -1))
+      setLikeCount((c) => Math.max(0, c + (next ? 1 : -1)))
     } catch (err) {
       toast((err as Error).message, 'error')
     } finally {

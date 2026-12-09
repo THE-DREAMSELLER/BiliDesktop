@@ -6,15 +6,23 @@ import { useNavigate, useParams } from 'react-router-dom'
 import type { DynamicItem } from '../../../shared/types'
 import { Comments } from '../components/Comments'
 import { ErrorState, Spinner } from '../components/ui'
+import { useApp } from '../lib/context'
 import { avatarUrl, formatCount, formatRelativeTime, imageUrl, unwrap } from '../lib/format'
 import styles from './DynamicDetail.module.css'
 
 export function DynamicDetailPage(): JSX.Element {
   const { id = '' } = useParams<{ id: string }>()
   const navigate = useNavigate()
+  const { user, toast, openLogin } = useApp()
   const [item, setItem] = useState<DynamicItem | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  /* 点赞状态独立管理：详情页原来完全没有点赞入口，
+   * 只能退回列表页点 —— 用户进来看完内容想点赞却发现点不了。
+   * 这里和列表页用同一套逻辑，初值取接口返回的真实状态。 */
+  const [liked, setLiked] = useState(false)
+  const [likeCount, setLikeCount] = useState(0)
+  const [likeBusy, setLikeBusy] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -25,6 +33,8 @@ export function DynamicDetailPage(): JSX.Element {
         if (cancelled) return
         if (!res.ok || !res.data) throw new Error(res.ok ? '动态不存在' : res.error)
         setItem(res.data)
+        setLiked(Boolean(res.data.stat.liked))
+        setLikeCount(res.data.stat.like)
       } catch (err) {
         if (!cancelled) setError((err as Error).message)
       } finally {
@@ -35,6 +45,25 @@ export function DynamicDetailPage(): JSX.Element {
       cancelled = true
     }
   }, [id])
+
+  const toggleLike = async (): Promise<void> => {
+    if (!user) {
+      openLogin()
+      return
+    }
+    if (likeBusy || !item) return
+    setLikeBusy(true)
+    const next = !liked
+    try {
+      unwrap(await window.bili.dynamicLike({ dynamicId: item.id, like: next }))
+      setLiked(next)
+      setLikeCount((c) => Math.max(0, c + (next ? 1 : -1)))
+    } catch (err) {
+      toast((err as Error).message, 'error')
+    } finally {
+      setLikeBusy(false)
+    }
+  }
 
   if (loading) {
     return (
@@ -98,7 +127,14 @@ export function DynamicDetailPage(): JSX.Element {
         <div className={styles.statRow}>
           <span>💬 {formatCount(item.stat.comment)}</span>
           <span>🔁 {formatCount(item.stat.forward)}</span>
-          <span>👍 {formatCount(item.stat.like)}</span>
+          <button
+            className={`${styles.likeBtn} ${liked ? styles.likeBtnOn : ''}`}
+            onClick={() => void toggleLike()}
+            disabled={likeBusy}
+            title={user ? (liked ? '取消点赞' : '点赞') : '登录后可点赞'}
+          >
+            👍 {likeCount > 0 ? formatCount(likeCount) : '赞'}
+          </button>
         </div>
       </div>
 

@@ -4,7 +4,7 @@
  * 说明：B 站非公开 Web 接口随时可能变更，这里把路径与参数集中在此文件，
  * 便于后续单独调整；所有写操作（点赞/投币/收藏）不自动重试。
  */
-import { request, requestText, getWriteExtras } from './http'
+import { request, requestText, getWriteExtras, getLoginCookies, BiliApiError } from './http'
 import { getCsrfToken, fetchFavFolderInfo } from './user'
 import { normalizeCover } from './content'
 import type {
@@ -765,7 +765,8 @@ interface RawDynamic {
     module_stat?: {
       comment?: { count: number }
       forward?: { count: number }
-      like?: { count: number }
+      /** status: true 表示当前登录用户已点赞 */
+      like?: { count: number; status?: boolean }
     }
   }
 }
@@ -822,7 +823,11 @@ function normalizeDynamic(raw: RawDynamic): DynamicItem {
     stat: {
       comment: stat?.comment?.count ?? 0,
       forward: stat?.forward?.count ?? 0,
-      like: stat?.like?.count ?? 0
+      like: stat?.like?.count ?? 0,
+      /* module_stat.like.status 为 true 表示当前登录用户已点赞。
+       * 之前没取这个字段，导致列表刷新后点赞按钮总是回到未点赞态，
+       * 点第二次反而是取消点赞，用户看到的就是「点了没反应 / 点赞数倒退」。 */
+      liked: Boolean(stat?.like?.status)
     }
   }
 }
@@ -1051,18 +1056,56 @@ export async function removeFans(params: { mids: number[] }): Promise<{ success:
 
 /** 给动态点赞 / 取消点赞 */
 export async function likeDynamic(params: { dynamicId: string; like: boolean }): Promise<void> {
+  /* 未登录时必须提前拦住。
+   *
+   * 踩过的坑：动态点赞接口在未登录时返回的是 -400「参数错误」，
+   * 而不是其他接口那样的 -101「账号未登录」。直接把这个 message
+   * 透给用户，界面上只会弹一个莫名其妙的「参数错误」，完全看不出
+   * 真实原因是没登录。
+   *
+   * 注意这里不能只查 SESSDATA 存不存在 —— 登录态失效后 Cookie 里
+   * 往往还残留着旧的 SESSDATA（值是过期的），此时请求能发出去、
+   * 但服务端仍然拒绝。所以要同时校验「有 SESSDATA」且「有 bili_jct」，
+   * 并在拿到 -400 时兜底翻译成登录提示。 */
+  const cookies = await getLoginCookies()
+  if (!cookies.SESSDATA || !cookies.bili_jct) {
+    throw new BiliApiError(-101, '请先登录后再点赞')
+  }
+
   const csrf = await getCsrfToken()
-  await request(
-    '/x/dynamic/feed/dyn/thumb',
-    {},
-    {
-      method: 'POST',
-      body: {
-        dyn_id_str: params.dynamicId,
-        // 1 点赞 / 2 取消
-        up: params.like ? 1 : 2,
-        csrf
-      } as Record<string, string | number>
+  try {
+    /* 这个接口的编码方式和其他写操作不同，务必照下面这样写：
+     *
+     *   URL 查询参数：csrf
+     *   正文（Content-Type: application/json）：dyn_id_str、up
+     *
+     * 踩过的坑：一开始把 csrf / dyn_id_str / up 全放进表单体，
+     * 接口返回 4100001「参数错误」。试遍 dyn_id、换 Referer、
+     * 加 WBI 签名都没用 —— 真正的原因是 B 站要求 JSON 正文，
+     * 表单编码会让它解析不到 dyn_id_str，于是报参数错误。
+     * 参考：https://github.com/SocialSisterYi/bilibili-API-collect/blob/master/docs/dynamic/action.md */
+    await request(
+      '/x/dynamic/feed/dyn/thumb',
+      { csrf },
+      {
+        method: 'POST',
+        jsonBody: true,
+        body: {
+          dyn_id_str: params.dynamicId,
+          // 0 切换 / 1 点赞 / 2 取消
+          up: params.like ? 1 : 2,
+          spmid: '333.1369.0.0',
+          from_spmid: '333.999.0.0'
+        } as Record<string, string | number>
+      }
+    )
+  } catch (err) {
+    /* 服务端用 -400「参数错误」表达「你这个请求不合法」，
+     * 在点赞场景下最常见的原因就是登录态已失效。
+     * 把原始 message 翻成用户能理解的话。 */
+    if (err instanceof BiliApiError && err.code === -400) {
+      throw new BiliApiError(-101, '登录状态已失效，请重新登录后再点赞')
     }
-  )
+    throw err
+  }
 }

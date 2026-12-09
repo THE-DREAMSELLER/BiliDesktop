@@ -151,6 +151,8 @@ interface RequestOptions {
    * 私信相关接口在 api.vc.bilibili.com 下，需要单独指定。
    */
   host?: string
+  /** POST 正文按 JSON 发送（默认按表单） */
+  jsonBody?: boolean
 }
 
 /** 带超时与重试的通用 GET 请求，返回解析后的 JSON */
@@ -170,10 +172,21 @@ async function rawRequest<T>(url: string, opts: RequestOptions = {}): Promise<T>
 
     let body: string | undefined
     if (opts.method === 'POST' && opts.body) {
-      headers['Content-Type'] = 'application/x-www-form-urlencoded'
-      body = new URLSearchParams(
-        Object.entries(opts.body).map(([k, v]) => [k, String(v)])
-      ).toString()
+      /* jsonBody：按 JSON 发送而不是表单。
+       *
+       * B 站部分接口（如动态点赞 /x/dynamic/feed/dyn/thumb）要求
+       * Content-Type: application/json + JSON 正文，同时 csrf 放在
+       * URL 查询参数里。用表单发送会返回 4100001「参数错误」——
+       * 这个错误码极具误导性，看起来像参数名写错，实际是编码方式不对。 */
+      if (opts.jsonBody) {
+        headers['Content-Type'] = 'application/json'
+        body = JSON.stringify(opts.body)
+      } else {
+        headers['Content-Type'] = 'application/x-www-form-urlencoded'
+        body = new URLSearchParams(
+          Object.entries(opts.body).map(([k, v]) => [k, String(v)])
+        ).toString()
+      }
     }
 
     let res: { status: number; text: string }
