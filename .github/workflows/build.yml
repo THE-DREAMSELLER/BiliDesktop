@@ -28,25 +28,15 @@ jobs:
 
       # 不写 version：让 action 读取 package.json 的 packageManager 字段，
       # 避免与其中固定的版本号冲突。
+      #
+      # 这里刻意不做 pnpm store 缓存：
+      # `pnpm store path` 的输出格式在 Windows runner 上不稳定，
+      # 为它多写一个步骤反而成了故障点（实测连续失败两次）。
+      # 打包本身只需要一两分钟，省下这点缓存不值得增加脆弱性。
       - name: 安装 pnpm
         uses: pnpm/action-setup@v4
         with:
           run_install: false
-
-      - name: 读取 pnpm store 路径
-        id: pnpm-store
-        shell: pwsh
-        run: |
-          $dir = pnpm store path
-          "dir=$dir" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-
-      - name: 缓存 pnpm store
-        uses: actions/cache@v4
-        with:
-          path: ${{ steps.pnpm-store.outputs.dir }}
-          key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
-          restore-keys: |
-            ${{ runner.os }}-pnpm-
 
       - name: 安装依赖
         run: pnpm install --frozen-lockfile
