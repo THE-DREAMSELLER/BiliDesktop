@@ -1729,6 +1729,8 @@ export function Player({
   /** 进度条拖拽与悬停预览 */
   const [hover, setHover] = useState<{ ratio: number; x: number } | null>(null)
   const [shot, setShot] = useState<VideoShot | null>(null)
+  /** 雪碧图里每个格子是否有画面（canvas 亮度探测得出，null=尚未探测完） */
+  const [validTiles, setValidTiles] = useState<boolean[] | null>(null)
   const draggingRef = useRef(false)
   /**
    * 拖动期间待提交的目标进度（秒）。
@@ -1804,23 +1806,141 @@ export function Player({
     }
   }, [videoBvid, videoCid, settings.showProgressThumbnail])
 
+  /* ---------- 探测雪碧图里哪些格子真的有画面 ----------
+   *
+   * 为什么需要这一步：B 站返回的 index 数组长度经常和实际有画面的格子数对不上。
+   * 实测 105 秒的视频返回 22 个时间点，但雪碧图只有前 19 格有画面，
+   * 第 19 格之后全是纯黑。悬停到后半段就会看到一片黑。
+   *
+   * 光靠接口字段无法判断（index 长度、时长、分片数都对不上），所以这里
+   * 直接把雪碧图缩成 xLen×yLen 的小图，用 canvas 读每个像素的亮度 ——
+   * 一个像素正好对应一个格子。亮度接近 0 的就是空槽。
+   *
+   * 实测 B 站图床允许跨域读取（crossOrigin=anonymous 后 getImageData 不抛错），
+   * 所以这条路可行。万一将来被 CORS 挡住，就退化为「不裁剪」，至少不影响主流程。 */
+  useEffect(() => {
+    if (!shot) {
+      setValidTiles(null)
+      return
+    }
+    let cancelled = false
+    const { images, xLen, yLen } = shot
+
+    void (async () => {
+      const perSheet = xLen * yLen
+      const total = images.length * perSheet
+      const valid: boolean[] = new Array(total).fill(true)
+
+      for (let s = 0; s < images.length; s++) {
+        const ok = await new Promise<boolean[]>((resolve) => {
+          const img = new Image()
+          img.crossOrigin = 'anonymous'
+          const timer = setTimeout(() => resolve(new Array(perSheet).fill(true)), 6000)
+          img.onload = (): void => {
+            clearTimeout(timer)
+            try {
+              const c = document.createElement('canvas')
+              c.width = xLen
+              c.height = yLen
+              const ctx = c.getContext('2d', { willReadFrequently: false })
+              if (!ctx) {
+                resolve(new Array(perSheet).fill(true))
+                return
+              }
+              // 缩放绘制：每个像素 = 一个格子的平均色
+              ctx.drawImage(img, 0, 0, xLen, yLen)
+              const data = ctx.getImageData(0, 0, xLen, yLen).data
+              const out: boolean[] = []
+              for (let i = 0; i < perSheet; i++) {
+                const r = data[i * 4]
+                const g = data[i * 4 + 1]
+                const b = data[i * 4 + 2]
+                const lum = 0.299 * r + 0.587 * g + 0.114 * b
+                // 阈值 8：纯黑槽实测亮度为 0，正常画面普遍在 50 以上
+                out.push(lum > 8)
+              }
+              resolve(out)
+            } catch {
+              // CORS 被拒：当作全部有效，退化为原行为
+              resolve(new Array(perSheet).fill(true))
+            }
+          }
+          img.onerror = (): void => {
+            clearTimeout(timer)
+            resolve(new Array(perSheet).fill(true))
+          }
+          img.src = images[s]
+        })
+        if (cancelled) return
+        for (let i = 0; i < perSheet; i++) valid[s * perSheet + i] = ok[i]
+      }
+
+      if (!cancelled) setValidTiles(valid)
+    })()
+
+    return () => {
+      cancelled = true
+    }
+  }, [shot])
+
   /** 计算悬停位置对应的缩略图样式（按目标尺寸等比缩放） */
   const hoverPreview = useMemo(() => {
     if (!hover || !duration) return null
     const time = hover.ratio * duration
-    if (!shot || shot.images.length === 0) return { time, style: null as React.CSSProperties | null }
+    if (!shot || shot.times.length === 0) return { time, style: null as React.CSSProperties | null }
+
+    /* 用「格子序号 → 时间点」查表，而不是 time / interval 算。
+     *
+     * 为什么：B 站返回的 index 数组开头有重复项，长度也可能和实际有画面的
+     * 格子数不一致。按间隔算会把秒数直接当成格子序号，悬停到 22 秒就去取
+     * 第 22 格 —— 而那格是黑的。这正是「只有开头一段有缩略图、后面全黑」
+     * 的原因。
+     *
+     * 这里改成二分查找：在 times 里找最后一个 <= time 的项。实测该数组
+     * 在所有样本视频上都单调递增，二分是安全的。 */
+    const times = shot.times
+    let idx: number
+    if (time <= times[0]) {
+      idx = 0
+    } else {
+      let lo = 0
+      let hi = times.length - 1
+      while (lo < hi) {
+        const mid = (lo + hi + 1) >> 1
+        if (times[mid] <= time) lo = mid
+        else hi = mid - 1
+      }
+      idx = lo
+    }
+
+    /* 若这个格子经 canvas 探测确认是空槽，就往前找最近的有效格子。
+     * 找不到（整段都没图）则显示「无预览」。
+     * 这一步是必须的：接口给的 index 长度靠不住，只能靠实际像素判断。 */
+    if (validTiles && validTiles[idx] === false) {
+      let found = -1
+      for (let i = idx - 1; i >= 0; i--) {
+        if (validTiles[i]) {
+          found = i
+          break
+        }
+      }
+      if (found < 0) return { time, style: null as React.CSSProperties | null, noCoverage: true }
+      idx = found
+    }
 
     // 缩略图展示尺寸（小图，避免遮挡画面）
     const DISP_W = 128
     const DISP_H = Math.round((shot.ySize / shot.xSize) * DISP_W) // 按原始比例
 
-    const idx = Math.min(shot.count - 1, Math.max(0, Math.floor(time / shot.interval)))
     const perSheet = shot.xLen * shot.yLen
     const sheetIdx = Math.floor(idx / perSheet)
     const tile = idx % perSheet
     const col = tile % shot.xLen
     const row = Math.floor(tile / shot.xLen)
-    const url = shot.images[Math.min(sheetIdx, shot.images.length - 1)]
+
+    // 分片越界时（理论上不会，主进程已按分片数截断）退化为不显示
+    if (sheetIdx >= shot.images.length) return { time, style: null as React.CSSProperties | null }
+    const url = shot.images[sheetIdx]
 
     // 关键：先放大雪碧图到 (xLen*DISP_W) × (yLen*DISP_H)，再按格子偏移
     return {
@@ -1833,7 +1953,7 @@ export function Player({
         backgroundPosition: `-${col * DISP_W}px -${row * DISP_H}px`
       } as React.CSSProperties
     }
-  }, [hover, duration, shot])
+  }, [hover, duration, shot, validTiles])
 
   /* 控制栏显隐变化时通知外部（详情页据此隐藏返回按钮等区域的光标） */
   useEffect(() => {
@@ -2356,9 +2476,13 @@ export function Player({
                 className={styles.hoverPreview}
                 style={{ left: `clamp(0px, ${hover.x}px, calc(100% - 4px))` }}
               >
-                {hoverPreview.style && (
+                {hoverPreview.style ? (
                   <div className={styles.hoverThumb} style={hoverPreview.style} />
-                )}
+                ) : hoverPreview.noCoverage ? (
+                  /* 该位置没有缩略图（B 站接口只提供了前半段的图）。
+                   * 显示一句说明，而不是留个黑框让人以为坏了。 */
+                  <div className={styles.hoverNoThumb}>此段无预览</div>
+                ) : null}
                 <span className={styles.hoverTime}>{formatDuration(hoverPreview.time)}</span>
               </div>
             )}

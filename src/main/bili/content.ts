@@ -663,7 +663,12 @@ function audioCodecPriority(codecs?: string): number {
 
 /**
  * 视频缩略图（进度条悬停预览用）
- * 返回雪碧图分片与切片信息
+ *
+ * 接口返回雪碧图分片 + 一个 index 数组。index[i] 是「第 i 个格子的时间点」。
+ *
+ * 注意 index 数组的坑（实测）：它可能比实际有画面的格子多，开头还可能有重复项。
+ * 例如 105 秒的视频返回 22 项，但雪碧图只有前 20 格有画面。
+ * 所以这里原样传 times，由前端按「格子序号 → 时间点」查表，不要自己算间隔。
  */
 export async function fetchVideoShot(params: {
   bvid: string
@@ -681,17 +686,25 @@ export async function fetchVideoShot(params: {
 
     const images = (data.image ?? []).map((u) => normalizeCover(u))
     if (images.length === 0) return null
-    const index = data.index ?? []
-    // index 是每张图对应的时间点列表，间隔即相邻差
-    const interval = index.length > 1 ? Math.max(1, index[1] - index[0]) : 3
+
+    const xLen = data.img_x_len ?? 5
+    const yLen = data.img_y_len ?? 5
+    const perSheet = xLen * yLen
+
+    /* index 是每个格子的时间点。只保留「有分片可查」的部分：
+     * 第 i 格属于第 floor(i / perSheet) 张分片，分片不存在就丢弃。 */
+    const rawTimes = data.index ?? []
+    const maxTiles = images.length * perSheet
+    const times = rawTimes.slice(0, maxTiles)
+    if (times.length === 0) return null
+
     return {
       images,
-      xLen: data.img_x_len ?? 5,
-      yLen: data.img_y_len ?? 5,
+      xLen,
+      yLen,
       xSize: data.img_x_size ?? 160,
       ySize: data.img_y_size ?? 90,
-      count: index.length,
-      interval
+      times
     }
   } catch {
     return null

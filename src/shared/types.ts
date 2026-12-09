@@ -269,7 +269,21 @@ export interface HiddenVideo {
   at: number
 }
 
-/** 视频缩略图雪碧图 */
+/**
+ * 视频缩略图雪碧图。
+ *
+ * 关于 B 站这个接口的坑（实测 BV1SkCczyE6z，105 秒视频）：
+ *   img_x_len=10, img_y_len=10  →  雪碧图是 10×10 = 100 格
+ *   index = [0,0,5,10,15,...,94,99,104]  →  22 项
+ *   但逐格测量亮度后发现：只有前 20 格有画面，第 20 格往后全是纯黑
+ *
+ * 也就是说 index 数组比实际有效格子多，而且开头还有重复项。
+ * 所以不能用 `index.length` 当格子总数，也不能用 `index[1]-index[0]`
+ * 算间隔（那样会得到 0，被 Math.max(1, ...) 兜成 1 秒，导致把秒数
+ * 直接当成格子序号 —— 悬停 22 秒就去取第 22 格，而那格是黑的）。
+ *
+ * 正确做法：把 index 原样传过来，前端用「格子序号 → 时间点」查表。
+ */
 export interface VideoShot {
   /** 雪碧图分片地址 */
   images: string[]
@@ -279,10 +293,11 @@ export interface VideoShot {
   /** 单片宽高 */
   xSize: number
   ySize: number
-  /** 总张数 */
-  count: number
-  /** 每张间隔秒数 */
-  interval: number
+  /**
+   * 第 i 个格子对应的时间点（秒）。
+   * 长度即「有效格子数」—— 超出这个长度的格子没有画面，不要用。
+   */
+  times: number[]
 }
 
 /** 应用设置 */

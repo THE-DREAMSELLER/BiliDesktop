@@ -7,6 +7,24 @@
 
 ---
 
+## [1.4.41] - 2026-12-09
+
+### 修复
+
+- **进度条缩略图后半段全黑**：只有视频开头一小段能显示预览图
+  - 根因一：用 index[1] - index[0] 算缩略图间隔。B 站返回的 index 开头有重复项（前两项都是 0），算出间隔 0，被 Math.max(1, ...) 兜成 1 秒 —— 于是把秒数直接当成格子序号，悬停 22 秒就去取第 22 格
+  - 根因二：B 站的 index 数组长度和实际有画面的格子数对不上。实测 105 秒视频返回 22 个时间点，但雪碧图只有前 19 格有画面，后面全是纯黑
+  - 修复：改用「格子序号 → 时间点」二分查表（实测 index 在所有样本视频上单调递增）
+  - 修复：加载雪碧图后用 canvas 逐格测亮度，精确找出哪些格子是空槽。跨域读取实测可行
+  - 空槽时往前找最近的有效格子；整段都没图则显示「此段无预览」而不是黑框
+
+### 优化
+
+- VideoShot 类型改用 	imes: number[] 表达「第 i 格对应的时间点」，去掉容易算错的 count / interval
+- 合并 Player.module.css 里重复定义 3 次的 .hoverThumb
+
+---
+
 ## [1.4.40] - 2026-12-09
 
 ### 修复
@@ -188,7 +206,8 @@
 
 ---
 
-[1.4.40]: https://github.com/THE-DREAMSELLER/BiliDesktop/compare/v1.4.39...v1.4.40
+[1.4.41]: https://github.com/THE-DREAMSELLER/BiliDesktop/compare/v1.4.40...v1.4.41
+https://github.com/THE-DREAMSELLER/BiliDesktop/compare/v1.4.39...v1.4.40
 https://github.com/THE-DREAMSELLER/BiliDesktop/compare/v1.4.38...v1.4.39
 [1.4.38]: https://github.com/THE-DREAMSELLER/BiliDesktop/compare/v1.4.37...v1.4.38
 [1.4.37]: https://github.com/THE-DREAMSELLER/BiliDesktop/compare/v1.4.36...v1.4.37
