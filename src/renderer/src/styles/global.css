@@ -1,0 +1,250 @@
+@import './tokens.css';
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  font-family:
+    'HarmonyOS Sans SC', 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+}
+
+/* 允许文本内容选中 */
+.selectable {
+  user-select: text;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+input,
+textarea {
+  font-family: inherit;
+  font-size: inherit;
+  color: inherit;
+  outline: none;
+}
+
+img {
+  display: block;
+}
+
+/* ---------- 滚动条 ---------- */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 6px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-3);
+  background-clip: content-box;
+}
+
+/* ---------- 通用动画 ---------- */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 页面级入场：位移更小、时长略长，避免每次切页都有「弹一下」的廉价感 */
+@keyframes pageIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 弹层入场：轻微缩放 + 上浮，配合 emphasized 曲线更有「浮起」感 */
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* 从右侧滑入（侧边抽屉、通知） */
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes shimmer {
+  0% {
+    background-position: -400px 0;
+  }
+  100% {
+    background-position: 400px 0;
+  }
+}
+
+/* 粉色光晕呼吸：用于「正在播放」「加载中」等强调态 */
+@keyframes pinkPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(251, 114, 153, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(251, 114, 153, 0);
+  }
+}
+
+.fade-in {
+  animation: fadeIn var(--dur-base) var(--ease-out);
+}
+
+/* ---------- 可复用的动效工具类 ---------- */
+
+/* 页面容器入场 */
+.page-enter {
+  animation: pageIn var(--dur-slower) var(--ease-out);
+}
+
+/* 弹层入场（下拉菜单、对话框、气泡） */
+.pop-enter {
+  animation: popIn var(--dur-slow) var(--ease-emphasized);
+}
+
+/* 骨架屏 ---------- */
+.skeleton {
+  background: linear-gradient(90deg, var(--bg-hover) 25%, var(--bg-active) 50%, var(--bg-hover) 75%);
+  background-size: 800px 100%;
+  animation: shimmer 1.4s linear infinite;
+  border-radius: var(--radius-sm);
+}
+
+/* ---------- 统一按压反馈 ----------
+ * 所有可点击元素按下时轻微缩放，松开回弹。
+ * 只动 transform（合成层），不触发重排，高频点击也不掉帧。 */
+.pressable {
+  transition:
+    transform var(--dur-instant) var(--ease-out),
+    opacity var(--dur-instant) var(--ease-out);
+}
+
+.pressable:active {
+  transform: scale(0.97);
+}
+
+/* ---------- 拖拽区域（自定义标题栏） ---------- */
+.drag {
+  -webkit-app-region: drag;
+}
+.no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* ---------- 全局禁止拖拽，但允许选中文字 ---------- */
+/* 标题栏只有 .drag 可拖动；其他地方（含侧边栏、按钮）一律不可拖动，
+   避免误拖整个窗口。文字内容可通过 user-select:text 选中复制。 */
+html,
+body {
+  -webkit-app-region: no-drag;
+}
+
+/* 视频标题、简介、UP 名等允许选中复制（方便复制链接） */
+.selectable,
+.selectable * {
+  user-select: text !important;
+  -webkit-user-select: text !important;
+  cursor: text;
+}
+
+/* 侧边栏与工具栏禁止拖动与选中 */
+.disable-drag,
+nav,
+aside,
+button {
+  -webkit-app-region: no-drag;
+}
+
+/* ---------- 无障碍：尊重系统「减少动态效果」 ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---------- 全局细节：选中/焦点更柔和 ---------- */
+::selection {
+  background: rgba(251, 114, 153, 0.28);
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--pink);
+  outline-offset: 2px;
+}

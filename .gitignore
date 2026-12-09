@@ -1,0 +1,57 @@
+# ---------- 依赖 ----------
+node_modules/
+.pnpm-store/
+
+# ---------- 构建产物 ----------
+out/
+dist/
+release/
+*.tsbuildinfo
+
+# ---------- 缓存 ----------
+.vite/
+.cache/
+.eslintcache
+
+# ---------- 日志 ----------
+*.log
+logs/
+npm-debug.log*
+pnpm-debug.log*
+
+# ---------- 敏感信息 ----------
+# 本地设置、Cookie、登录态一律不入库
+userdata/
+server-data/
+.env
+.env.*
+!.env.example
+cookies.json
+*keystore*
+*.jks
+
+# ---------- 编辑器 / 系统 ----------
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# ---------- 本地调试脚本 ----------
+# 开发期用于 CDP 验证的临时脚本，不纳入版本管理
+diag-*.js
+verify-*.js
+probe-*.js
+*.png.tmp
+
+# ---------- 二进制依赖 ----------
+# ffmpeg.exe 约 63MB，不适合放进 Git。
+# 下载功能会按以下顺序查找，找不到时保留分离文件并提示用户：
+#   1. 环境变量 FFMPEG_PATH
+#   2. resources/ffmpeg.exe（本地放置）
+#   3. 系统 PATH 中的 ffmpeg
+# 自行放置方式：把 ffmpeg.exe 放到 resources/ 目录即可。
+resources/ffmpeg.exe
+resources/ffmpeg
+resources/ffprobe.exe

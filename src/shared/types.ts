@@ -1,0 +1,580 @@
+/**
+ * 主进程与渲染进程共享的类型定义
+ */
+
+/** B 站 API 通用响应包裹 */
+export interface BiliResponse<T> {
+  code: number
+  message: string
+  ttl?: number
+  data: T
+}
+
+/** 登录用户信息 */
+export interface UserInfo {
+  mid: number
+  uname: string
+  face: string
+  sign: string
+  level: number
+  isLogin: boolean
+  /** VIP 状态 */
+  vipStatus?: number
+  /** 关注数 */
+  following?: number
+  /** 粉丝数 */
+  follower?: number
+}
+
+/** 视频卡片（列表用） */
+export interface VideoCard {
+  aid: number
+  bvid: string
+  cid: number
+  title: string
+  cover: string
+  duration: number
+  pubdate: number
+  owner: { mid: number; name: string; face?: string }
+  stat: { view: number; danmaku: number; like?: number }
+  desc?: string
+  /** 分区 id（用于"屏蔽此分区"） */
+  tid?: number
+  /** 分区名称 */
+  tname?: string
+  /** 观看进度（秒），仅历史记录接口返回，用于显示「看到 01:23」与续播 */
+  progress?: number
+  /** 上次观看时间（秒级时间戳），仅历史记录接口返回 */
+  viewAt?: number
+}
+
+/** 推荐流条目 */
+export interface RecommendItem extends VideoCard {
+  /** 推荐理由（如"热门"、"你的关注"） */
+  rcmdReason?: string
+}
+
+/** 分页信息 */
+export interface PageInfo {
+  pageNum: number
+  pageSize: number
+  total: number
+}
+
+export interface Paged<T> {
+  list: T[]
+  page: PageInfo
+  hasMore: boolean
+}
+
+/** 搜索结果 - 视频 */
+export interface SearchVideo extends VideoCard {
+  play: number
+  /** 搜索接口返回的 HTML 高亮标题 */
+  rawTitle: string
+}
+
+/** 搜索结果 - 用户 */
+export interface SearchUser {
+  mid: number
+  uname: string
+  usign: string
+  upic: string
+  level: number
+  fans: number
+  videos: number
+  isLive: number
+}
+
+/** 视频分 P */
+export interface VideoPage {
+  cid: number
+  page: number
+  part: string
+  duration: number
+}
+
+/** 视频详情 */
+export interface VideoDetail {
+  aid: number
+  bvid: string
+  cid: number
+  title: string
+  cover: string
+  desc: string
+  duration: number
+  pubdate: number
+  owner: { mid: number; name: string; face: string }
+  stat: { view: number; danmaku: number; like: number; coin: number; favorite: number; share: number; reply: number }
+  pages: VideoPage[]
+  /** 分区 id 与名称（用于"屏蔽此分区"） */
+  tid?: number
+  tname?: string
+  /** 合集信息（视频属于合集时存在） */
+  season?: SeasonInfo | null
+  /**
+   * 充电专属视频标记。
+   *
+   * B 站「充电专属」视频只有给 UP 主充过电的粉丝才能观看。
+   * 字段来源：/x/web-interface/view 的 is_upower_exclusive / is_upower_play
+   * 以及 rights.arc_pay / rights.pay。
+   */
+  isUpowerExclusive?: boolean
+  /** 当前用户是否已为该作者充电（已充电则可播放充电专属内容） */
+  isUpowerPlay?: boolean
+  /** 充电专属视频的预览时长（秒），0 表示无预览 */
+  upowerPreview?: number
+  /** 付费稿件标记（rights.arc_pay = 1 时表示需要付费/充电） */
+  isPayVideo?: boolean
+}
+
+/** 播放流（DASH） */
+export interface PlayInfo {
+  /** 视频流列表 */
+  videos: DashStream[]
+  /** 音频流列表 */
+  audios: DashStream[]
+  /** Hi-Res 无损音频（FLAC），仅部分视频提供 */
+  hiRes?: {
+    baseUrl: string
+    backupUrl: string[]
+    bandwidth: number
+    codecs: string
+    sampleRate?: number
+    channelCount?: number
+  }
+  /** 兜底 flv/mp4 直链 */
+  durl?: { url: string; size: number; length: number }[]
+  acceptQuality: number[]
+  supportFormats: QualityFormat[]
+  /**
+   * 请求的目标画质（父级传下来的偏好），用于判断是否发生了降级。
+   * 例如用户要 4K（120）但无大会员，接口只会给 720P，
+   * 前端据此提示「该画质需要大会员」。
+   */
+  requestedQuality?: number
+  /** 接口实际返回的画质 id */
+  actualQuality?: number
+}
+
+/**
+ * 画质选项。
+ *
+ * can_watch_qn_reason 是 B 站用来表示「这个画质你能不能看」的字段，
+ * 实测取值：
+ *   0 = 可以观看
+ *   3 = 需要大会员（登录用户请求 4K/1080P60 时返回 3）
+ * 其它非 0 值同样视为「无权限」，统一按需开通大会员提示。
+ */
+export interface QualityFormat {
+  quality: number
+  new_description: string
+  /** 0=可看，3=需大会员，其它非 0 也视为无权限 */
+  canWatchReason?: number
+  /** 是否可观看（由 canWatchReason 推导，便于前端直接判断） */
+  needVip?: boolean
+}
+
+export interface DashStream {
+  id: number
+  baseUrl: string
+  backupUrl: string[]
+  bandwidth: number
+  codecs: string
+  width?: number
+  height?: number
+  frameRate?: string
+  mimeType?: string
+  /** 音频流字段 */
+  sampleRate?: string
+  channelCount?: number
+}
+
+/** 弹幕 */
+export interface DanmakuItem {
+  /** 出现时间（秒） */
+  time: number
+  /** 1-3 滚动，4 底部，5 顶部 */
+  mode: number
+  /** 字号 18/25/36 */
+  size: number
+  color: number
+  text: string
+}
+
+/** 二维码登录状态 */
+export interface QrLoginState {
+  url: string
+  qrcodeKey: string
+  status: 'pending' | 'scanned' | 'confirmed' | 'expired'
+  message?: string
+}
+
+/** 下载任务 */
+export interface DownloadTask {
+  id: string
+  title: string
+  bvid: string
+  cid: number
+  quality: string
+  status: 'queued' | 'downloading' | 'merging' | 'done' | 'error'
+  progress: number
+  receivedBytes: number
+  totalBytes: number
+  speed: number
+  filePath?: string
+  error?: string
+}
+
+/** 收藏夹 */
+export interface FavFolder {
+  id: number
+  fid: number
+  mid: number
+  title: string
+  media_count: number
+  cover?: string
+  /**
+   * 0 公开 / 1 私密。
+   *
+   * 注意：B 站接口**不返回** privacy 字段，只返回 attr 位掩码。
+   * 服务端已把 attr 的 bit0 解析成 privacy，此处为派生值，不要直接读原始响应。
+   * 详见 main/bili/user.ts 的 parseFavPrivacy()。
+   */
+  privacy?: number
+  /** 原始 attr 位掩码（bit0 = 私密），保留用于调试与精确回写 */
+  attr?: number
+}
+
+/** 屏蔽项 */
+export interface BlockedTag {
+  id: string
+  name: string
+}
+
+export interface BlockedMid {
+  mid: number
+  name: string
+}
+
+export interface HiddenVideo {
+  bvid: string
+  title: string
+  /** 隐藏时间戳 */
+  at: number
+}
+
+/** 视频缩略图雪碧图 */
+export interface VideoShot {
+  /** 雪碧图分片地址 */
+  images: string[]
+  /** 横向 / 纵向切片数 */
+  xLen: number
+  yLen: number
+  /** 单片宽高 */
+  xSize: number
+  ySize: number
+  /** 总张数 */
+  count: number
+  /** 每张间隔秒数 */
+  interval: number
+}
+
+/** 应用设置 */
+export interface AppSettings {
+  theme: 'light' | 'dark' | 'system'
+  downloadDir: string
+  /** 默认清晰度偏好 80=1080P 64=720P 32=480P */
+  preferQuality: number
+  danmakuEnabled: boolean
+  danmakuOpacity: number
+  /** 自定义 ffmpeg 路径（留空则自动探测） */
+  ffmpegPath?: string
+  /** 屏蔽的分区 */
+  blockedTids?: BlockedTag[]
+  /** 屏蔽的关键词/标签 */
+  blockedKeywords?: string[]
+  /** 屏蔽的 UP 主 */
+  blockedMids?: BlockedMid[]
+  /** 不感兴趣（隐藏）的视频 */
+  hiddenVideos?: HiddenVideo[]
+  /** 进度条悬停是否显示缩略图 */
+  showProgressThumbnail?: boolean
+  /** 弹幕显示区域：0.25~1（屏高比例） */
+  danmakuArea?: number
+  /** 弹幕字号缩放 */
+  danmakuFontScale?: number
+  /** 弹幕速度倍率 */
+  danmakuSpeed?: number
+  /** 侧边栏仅显示图标 */
+  sidebarCollapsed?: boolean
+  /** 优先使用 Hi-Res 无损音轨（仅部分视频支持） */
+  hiResAudio?: boolean
+  /** 关闭窗口时的行为：ask 每次询问 / tray 最小化到托盘 / quit 直接退出 */
+  closeAction?: 'ask' | 'tray' | 'quit'
+  /**
+   * 默认播放倍速。
+   *
+   * 之前倍速只存在 Player 组件内的 state，换视频/换集就会重置成 1x
+   * （Video 页用 key={bvid_cid} 重建 Player）。用户把倍速调到 1.5x
+   * 追剧时，每集都要重调一次，是长期使用中最容易被反复感知的摩擦点。
+   */
+  defaultRate?: number
+  /**
+   * 默认音量（0~1）。
+   *
+   * 同 defaultRate，原来每个新视频都回到 0.8，需要重新调。
+   */
+  defaultVolume?: number
+  /** 是否静音（记住上次的静音状态） */
+  defaultMuted?: boolean
+  /** 播完是否自动连播下一集 */
+  autoNextEpisode?: boolean
+}
+
+/** 播放器启动参数 */
+export interface PlayRequest {
+  bvid: string
+  cid?: number
+  aid?: number
+}
+
+/* ==================== 评论区 ==================== */
+
+export interface CommentMember {
+  mid: number
+  name: string
+  face: string
+  level: number
+  /** 是否为该视频 UP 主 */
+  isUp: boolean
+}
+
+export interface CommentItem {
+  rpid: number
+  oid: number
+  mid: number
+  /** 根评论 rpid（自身为根时为 0） */
+  root: number
+  parent: number
+  /** 二级评论总数 */
+  count: number
+  like: number
+  /** 0 未赞 / 1 已赞 / 2 已踩 */
+  action: number
+  ctime: number
+  content: string
+  member: CommentMember
+  /** 评论附带的图片 */
+  pictures?: string[]
+  /** 楼中楼预览 */
+  replies?: CommentItem[]
+}
+
+export interface CommentPage {
+  list: CommentItem[]
+  total: number
+  page: number
+  hasMore: boolean
+}
+
+/** 评论参数：oid 可能是视频 aid 或动态 id（19 位，超过 Number 安全范围，需字符串） */
+export interface CommentQuery {
+  aid: number
+  /** 动态评论区使用字符串 id，避免精度丢失 */
+  oidStr?: string
+  page?: number
+  sort?: number
+  upperMid?: number
+  type?: number
+}
+
+/* ==================== 三连状态 ==================== */
+
+export interface VideoRelation {
+  like: boolean
+  coin: boolean
+  coinCount: number
+  favorite: boolean
+}
+
+/* ==================== 字幕 ==================== */
+
+export interface SubtitleTrack {
+  id: string
+  /** 语言代码，如 zh-Hans / ai-zh */
+  lan: string
+  /** 语言显示名，如 "中文（自动生成）" */
+  lanDoc: string
+  url: string
+  /** 是否为 AI 生成字幕 */
+  isAI: boolean
+}
+
+export interface SubtitleCue {
+  from: number
+  to: number
+  content: string
+}
+
+/* ==================== UP 主空间 ==================== */
+
+export interface UpSpace {
+  mid: number
+  name: string
+  face: string
+  sign: string
+  fans: number
+  following: number
+  archives: number
+  level: number
+}
+
+/* ==================== 消息 ==================== */
+
+export interface MsgUser {
+  mid: number
+  name: string
+  face: string
+}
+
+/** 回复我的 */
+export interface ReplyMsg {
+  id: number
+  user: MsgUser
+  content: string
+  ctime: number
+  title: string
+  sourceContent: string
+  /** 评论/动态的 oid */
+  oid: number
+  /** 目标评论 id（用于定位） */
+  targetId?: number
+  businessId: number
+  uri: string
+}
+
+/** @我的 */
+export interface AtMsg {
+  id: number
+  user: MsgUser
+  content: string
+  ctime: number
+  title: string
+  oid: number
+  targetId?: number
+  businessId: number
+  uri: string
+}
+
+/** 收到的赞 */
+export interface LikeMsg {
+  id: number
+  users: MsgUser[]
+  count: number
+  ctime: number
+  title: string
+  sourceContent: string
+  oid: number
+  targetId?: number
+  businessId: number
+  uri: string
+}
+
+/** 私信会话 */
+export interface MsgSession {
+  talkerId: number
+  name: string
+  face: string
+  lastText: string
+  lastTs: number
+  unread: number
+  /** 会话原始时间戳（微秒），用于翻页游标 end_ts */
+  sessionTs?: number
+}
+
+/** 单条私信 */
+export interface MsgItem {
+  id: string
+  text: string
+  ctime: number
+  isSelf: boolean
+  senderMid: number
+  seqno?: number
+}
+
+/** 未读数 */
+export interface MsgUnread {
+  reply: number
+  at: number
+  like: number
+  sys: number
+  /** 私信未读（接口字段 chat） */
+  chat: number
+}
+
+/* ==================== 合集 ==================== */
+
+export interface SeasonEpisode {
+  id: number
+  aid: number
+  bvid: string
+  cid: number
+  title: string
+  cover: string
+  duration: number
+  pages: VideoPage[]
+}
+
+export interface SeasonInfo {
+  id: number
+  title: string
+  cover: string
+  epCount: number
+  episodes: SeasonEpisode[]
+}
+
+/* ==================== 关注 / 动态 ==================== */
+
+export interface FollowUser {
+  mid: number
+  name: string
+  face: string
+  sign: string
+  /** 认证信息（如「知名UP主」） */
+  official?: string
+  /** 是否大会员 */
+  vip?: boolean
+  /** 关注时间（秒） */
+  mtime?: number
+}
+
+export interface DynamicItem {
+  id: string
+  /** 评论区的 oid（动态评论需用它，通常与 id 不同） */
+  commentOid?: string
+  /** 评论区类型（动态通常为 11 / 17） */
+  commentType?: number
+  /** 动态类型：视频 / 图文 / 转发 / 文字 */
+  kind: 'video' | 'image' | 'forward' | 'word'
+  author: { mid: number; name: string; face: string }
+  pubTime: number
+  text: string
+  images: string[]
+  video?: {
+    bvid: string
+    aid: number
+    title: string
+    cover: string
+    duration: string
+    play: number
+    danmaku: number
+  }
+  stat: { comment: number; forward: number; like: number }
+}
+
+export interface FollowState {
+  following: boolean
+  attribute: number
+  follower?: number
+}

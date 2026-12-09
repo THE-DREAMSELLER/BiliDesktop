@@ -1,0 +1,370 @@
+.page {
+  animation: fadeIn var(--dur-base) var(--ease-out);
+}
+
+.centerBox {
+  display: grid;
+  place-items: center;
+  padding: 80px 0;
+}
+
+/* ---------- 头部 ---------- */
+.header {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 22px;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(135deg, var(--pink-soft), var(--bg-elevated) 60%);
+  border: 1px solid var(--border);
+  margin-bottom: 20px;
+}
+
+.avatar {
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--bg-active);
+  flex-shrink: 0;
+  box-shadow: 0 0 0 3px var(--bg-elevated), 0 0 0 5px var(--pink-soft);
+}
+
+.headerInfo {
+  flex: 1;
+  min-width: 0;
+}
+
+.nameRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.name {
+  font-size: 21px;
+  font-weight: 700;
+}
+
+.level {
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--pink);
+  color: #fff;
+  font-weight: 600;
+}
+
+.stats {
+  display: flex;
+  gap: 20px;
+  font-size: 13px;
+  color: var(--text-3);
+  margin-bottom: 8px;
+}
+
+.stats b {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.sign {
+  font-size: 12.5px;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.externalBtn {
+  flex-shrink: 0;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--text-2);
+  transition: color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+
+.externalBtn:hover {
+  border-color: var(--pink);
+  color: var(--pink);
+}
+
+/* ---------- 工具栏 ---------- */
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.orderTabs {
+  display: flex;
+  gap: 6px;
+}
+
+.orderTab {
+  padding: 6px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--text-2);
+  border: 1px solid var(--border);
+  transition: color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+
+.orderTab:hover {
+  border-color: var(--pink);
+  color: var(--pink);
+}
+
+.orderActive {
+  background: var(--pink-soft);
+  border-color: var(--pink);
+  color: var(--pink);
+  font-weight: 600;
+}
+
+.totalHint {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+/* ---------- 稿件搜索 ----------
+ * 视觉参照顶部导航搜索框：胶囊形浅底、无外框，搜索按钮为圆形幽灵按钮。
+ *
+ * 之前的问题（实测截图确认）：
+ *   1. 胶囊容器里又套了一个实心粉色胶囊按钮 → 「框中框」
+ *   2. global.css 的 input:focus-visible 会在 input 上画 2px 粉色
+ *      outline，而 input 自身 border-radius 是 0 → 方角粉框套在
+ *      胶囊外面，非常突兀
+ *   3. 🔍 是彩色 emoji，在浅底上偏蓝，与粉色主题不搭
+ * 因此这里：去掉 emoji 改用 currentColor 的 SVG 线性图标、
+ * 按钮做成圆形幽灵样式、并显式清掉 input 的 outline。
+ */
+.searchRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.searchBox {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  max-width: 480px;
+  height: 38px;
+  padding: 0 4px 0 16px;
+  border-radius: 999px;
+  background: var(--bg-hover);
+  border: 1px solid transparent;
+  transition: background-color var(--dur-fast) var(--ease-standard),
+    box-shadow var(--dur-fast) var(--ease-standard);
+}
+
+/* 聚焦时用柔和的粉色光晕代替硬边框，与顶部导航一致 */
+.searchBox:focus-within {
+  background: var(--bg-elevated);
+  box-shadow: 0 0 0 2px var(--pink-soft);
+}
+
+.searchInput {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 8px 0 0;
+  border: none;
+  background: transparent;
+  color: var(--text-1);
+  font-size: 13.5px;
+  outline: none;
+}
+
+/* 覆盖 global.css 的 input:focus-visible 粉色方框 */
+.searchInput:focus,
+.searchInput:focus-visible {
+  outline: none;
+  outline-offset: 0;
+}
+
+.searchInput::placeholder {
+  color: var(--text-3);
+}
+
+/* 清空按钮：小圆形，hover 才显形 */
+.searchClear {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  margin-right: 2px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--text-3);
+  background: transparent;
+  transition: color var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard);
+}
+
+.searchClear:hover {
+  color: var(--text-1);
+  background: var(--bg-active, rgba(0, 0, 0, 0.06));
+}
+
+/* 搜索按钮：圆形幽灵按钮，hover 才染粉（与顶部导航一致） */
+.searchBtn {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  color: var(--text-2);
+  background: transparent;
+  transition: color var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard);
+}
+
+.searchBtn:hover:not(:disabled) {
+  background: var(--pink);
+  color: #fff;
+}
+
+.searchBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.searchTip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-3);
+  white-space: nowrap;
+}
+
+.searchTip b {
+  color: var(--pink);
+  font-weight: 600;
+}
+
+.searchTipClear {
+  font-size: 12px;
+  color: var(--text-3);
+  text-decoration: underline;
+  background: none;
+  padding: 0;
+  transition: color var(--dur-fast) var(--ease-standard);
+}
+
+.searchTipClear:hover {
+  color: var(--pink);
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(212px, 1fr));
+  gap: 18px 16px;
+}
+
+.empty {
+  padding: 60px;
+  text-align: center;
+  color: var(--text-3);
+  font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.emptyIcon {
+  font-size: 40px;
+  opacity: 0.7;
+}
+
+.degradeHint {
+  font-size: 12px;
+  color: #e67e22;
+  max-width: 420px;
+  line-height: 1.6;
+}
+
+.emptyBtn {
+  margin-top: 6px;
+  padding: 6px 20px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.emptyBtn:hover {
+  border-color: var(--pink);
+  color: var(--pink);
+}
+
+.degradeBanner {
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border-radius: 9px;
+  background: rgba(230, 126, 34, 0.1);
+  border: 1px solid rgba(230, 126, 34, 0.3);
+  font-size: 12.5px;
+  color: #e67e22;
+  line-height: 1.6;
+}
+
+/* ---------- 关注按钮 ---------- */
+.headActions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.followBtn {
+  padding: 9px 22px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--pink), #ff96b0);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 4px 14px rgba(251, 114, 153, 0.35);
+  transition: color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+
+.followBtn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.followBtn:disabled {
+  opacity: 0.7;
+}
+
+.followingBtn {
+  background: var(--bg-hover);
+  color: var(--text-2);
+  box-shadow: none;
+  border: 1px solid var(--border);
+}
+
+.dmBtn {
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--text-2);
+  transition: color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+
+.dmBtn:hover {
+  border-color: var(--pink);
+  color: var(--pink);
+}

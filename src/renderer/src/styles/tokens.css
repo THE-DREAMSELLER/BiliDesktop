@@ -1,0 +1,87 @@
+/**
+ * 设计令牌（CSS 变量）。
+ * 浅色/深色通过 <html data-theme> 切换，B 站标志性粉色 #fb7299 作为主色。
+ */
+
+:root {
+  /* 主色 */
+  --pink: #fb7299;
+  --pink-hover: #fc8bab;
+  --pink-dark: #e35d80;
+  --pink-soft: rgba(251, 114, 153, 0.12);
+  --blue: #00a1d6;
+
+  /* 浅色主题（默认） */
+  --bg: #f6f7f8;
+  --bg-elevated: #ffffff;
+  --bg-hover: #f1f2f3;
+  --bg-active: #e9eaec;
+  --sidebar-bg: #ffffff;
+  --header-bg: rgba(255, 255, 255, 0.88);
+
+  --text: #18191c;
+  --text-2: #61666d;
+  --text-3: #9499a0;
+  --border: #e3e5e7;
+  --border-strong: #d0d3d6;
+
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.06);
+  --shadow: 0 4px 16px rgba(0, 0, 0, 0.08);
+  --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.14);
+
+  --radius-sm: 6px;
+  --radius: 10px;
+  --radius-lg: 16px;
+
+  --header-h: 56px;
+  --sidebar-w: 208px;
+  /* 自绘窗口控制按钮的单个按钮宽度（共 3 个：最小化/最大化/关闭）。
+     frame:false 后不再需要为原生按钮预留 --win-controls-w。 */
+  --win-btn-w: 46px;
+
+  /* ---------- 动效令牌 ----------
+   * 统一缓动曲线与时长，避免各处手写 ease/0.15s 造成节奏不一致。
+   * 全部只动 transform/opacity/background-color 等合成友好属性，
+   * 不触发 layout 重排，保证刷视频等高频交互不掉帧。
+   */
+  /* 标准减速曲线：入场、展开（快进慢出，最常用的「自然」手感） */
+  --ease-out: cubic-bezier(0.22, 0.8, 0.3, 1);
+  /* 强调曲线：弹层、对话框（带轻微回弹感，收尾更利落） */
+  --ease-emphasized: cubic-bezier(0.16, 1, 0.3, 1);
+  /* 标准加速曲线：退出、收起（慢进快出） */
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+  /* 双向缓动：颜色/背景等状态切换 */
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* 时长梯度（越小的元素越快，保持层级感） */
+  --dur-instant: 90ms; /* 按压反馈 */
+  --dur-fast: 140ms; /* hover / 颜色 */
+  --dur-base: 200ms; /* 常规状态切换 */
+  --dur-slow: 280ms; /* 弹层入场 */
+  --dur-slower: 360ms; /* 页面级过渡 */
+
+  color-scheme: light;
+}
+
+[data-theme='dark'] {
+  --bg: #16181d;
+  --bg-elevated: #1f2229;
+  --bg-hover: #272b33;
+  --bg-active: #30353e;
+  --sidebar-bg: #1b1e24;
+  --header-bg: rgba(27, 30, 36, 0.9);
+
+  --text: #e7e9ec;
+  --text-2: #a5abb6;
+  --text-3: #6f7681;
+  --border: #2c313a;
+  --border-strong: #3a404b;
+
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.6);
+
+  --pink-soft: rgba(251, 114, 153, 0.16);
+
+  color-scheme: dark;
+}

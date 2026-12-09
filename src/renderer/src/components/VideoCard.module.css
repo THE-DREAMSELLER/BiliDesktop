@@ -1,0 +1,319 @@
+.card {
+  cursor: pointer;
+  border-radius: var(--radius);
+  overflow: hidden;
+  /* 悬停上浮：位移+阴影同时过渡，用统一减速曲线，收尾更柔和 */
+  transition:
+    transform var(--dur-base) var(--ease-out),
+    box-shadow var(--dur-base) var(--ease-out);
+  animation: slideUp var(--dur-slower) var(--ease-out) backwards;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-sm);
+  /* 长列表优化：屏幕外的卡片跳过渲染（布局/绘制），滚动时再逐张渲染。
+     contain-intrinsic-size 给一个估算高度，避免滚动条跳动。
+     首页无限追加到几百张时，这能显著降低合成与绘制开销。 */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 240px;
+}
+
+.card:hover {
+  transform: translateY(-4px);
+  box-shadow: var(--shadow);
+  /* 只在悬停时才提升为合成层。
+     原来写在 .card 上，700 张卡就是 700 个常驻合成层，
+     显存和合成开销随列表长度线性上涨，滚动到后面明显掉帧。 */
+  will-change: transform;
+}
+
+/* 按下时轻微回落，给出「按到实体」的反馈 */
+.card:active {
+  transform: translateY(-1px) scale(0.995);
+  transition-duration: var(--dur-instant);
+}
+
+.coverWrap {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: var(--bg-active);
+  overflow: hidden;
+}
+
+.coverWrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform var(--dur-slower) var(--ease-out);
+  /* 懒加载图片解码完成前先透明，避免「半张图突然顶出来」的闪动 */
+  animation: coverFadeIn var(--dur-base) var(--ease-out);
+}
+
+@keyframes coverFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.card:hover .coverWrap img {
+  transform: scale(1.06);
+}
+
+.duration {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 1px 5px;
+  font-size: 12px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.72);
+  border-radius: 4px;
+  font-variant-numeric: tabular-nums;
+  backdrop-filter: blur(2px);
+}
+
+.badge {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  padding: 2px 7px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fff;
+  background: linear-gradient(135deg, var(--pink), #ff9db4);
+  border-radius: 4px;
+  box-shadow: 0 2px 6px rgba(251, 114, 153, 0.4);
+}
+
+.coverOverlay {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 20px 8px 6px;
+  display: flex;
+  gap: 12px;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.65));
+  color: #fff;
+  font-size: 12px;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.card:hover .coverOverlay {
+  opacity: 1;
+}
+
+.playStat {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+/* 卡片底部信息条（B 站特色：半透明渐变底） */
+.coverFooter {
+  padding: 8px 10px 10px;
+}
+
+.title {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 2.8em;
+}
+
+.card:hover .title {
+  color: var(--pink);
+}
+
+.meta {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.upName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 60%;
+}
+
+.upName:hover {
+  color: var(--pink);
+}
+
+.time {
+  flex-shrink: 0;
+}
+
+/* ---------- 列表形态 ---------- */
+.listItem {
+  display: flex;
+  gap: 14px;
+  padding: 10px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.listItem:hover {
+  background: var(--bg-hover);
+}
+
+.listCover {
+  position: relative;
+  flex: 0 0 200px;
+  aspect-ratio: 16 / 9;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--bg-active);
+}
+
+.listCover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.listInfo {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+}
+
+.listTitle {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.listItem:hover .listTitle {
+  color: var(--pink);
+}
+
+.listMeta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.up {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-2);
+}
+
+.upIcon {
+  font-size: 9px;
+  padding: 0 3px;
+  border: 1px solid var(--pink);
+  color: var(--pink);
+  border-radius: 3px;
+  line-height: 1.4;
+}
+
+.desc {
+  font-size: 12px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- 右键菜单 ---------- */
+.ctxMenu {
+  position: fixed;
+  z-index: 3000;
+  min-width: 176px;
+  padding: 6px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-lg);
+  animation: fadeIn var(--dur-base) var(--ease-out);
+}
+
+.ctxItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 7px;
+  font-size: 13px;
+  color: var(--text-2);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.ctxItem:hover {
+  background: var(--pink-soft);
+  color: var(--pink);
+}
+
+/* 处理中的菜单项（如「添加中…」）不可再点 */
+.ctxItem:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  background: transparent;
+  color: var(--text-2);
+}
+
+.ctxItem > span {
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
+.ctxHint {
+  margin-left: auto;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-style: normal;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.ctxDivider {
+  height: 1px;
+  margin: 5px 4px;
+  background: var(--border);
+}
+
+.ctxLabel {
+  padding: 4px 12px 2px;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+.ctxMenu {
+  max-height: 70vh;
+  overflow-y: auto;
+}
+
+/* 右键菜单降级提示 */
+.ctxWarn {
+  margin-top: 6px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--border);
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #e67e22;
+}

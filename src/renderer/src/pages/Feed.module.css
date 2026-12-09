@@ -1,0 +1,766 @@
+/* 刷视频页：竖向单条视频流 */
+.page {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.centerBox {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  color: var(--text-3);
+  font-size: 13.5px;
+}
+
+/* ---------- 进度指示 ---------- */
+.counter {
+  position: absolute;
+  top: 16px;
+  left: 20px;
+  z-index: 40;
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(8px);
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.counterNum {
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.counterSep {
+  opacity: 0.5;
+}
+
+/* ---------- 切换提示 ---------- */
+.hint {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 18px;
+  border-radius: 999px;
+  background: rgba(20, 20, 24, 0.8);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  font-size: 12.5px;
+  pointer-events: none;
+  animation: fadeIn var(--dur-base) var(--ease-out);
+}
+
+.hintArrow {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--pink);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+/* ---------- 上下按钮 ---------- */
+.arrow {
+  position: absolute;
+  right: 20px;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(8px);
+  color: #fff;
+  transition: color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+
+.arrow:hover:not(:disabled) {
+  background: var(--pink);
+  transform: scale(1.08);
+}
+
+.arrow:disabled {
+  opacity: 0.25;
+  cursor: not-allowed;
+}
+
+.arrowUp {
+  top: calc(50% - 60px);
+}
+
+.arrowDown {
+  top: calc(50% + 18px);
+}
+
+/* ---------- 滑动容器 ---------- */
+.slide {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  animation: slideIn 0.26s cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slideOutToTop {
+  to {
+    opacity: 0;
+    transform: translateY(-40px) scale(0.985);
+  }
+}
+
+@keyframes slideOutToBottom {
+  to {
+    opacity: 0;
+    transform: translateY(40px) scale(0.985);
+  }
+}
+
+.slideOutUp {
+  animation: slideOutToTop 0.16s ease-in forwards;
+  pointer-events: none;
+}
+
+.slideOutDown {
+  animation: slideOutToBottom 0.16s ease-in forwards;
+  pointer-events: none;
+}
+
+/* ---------- 播放区 ---------- */
+.playerArea {
+  position: relative;
+  /* 关键：flex:1 + min-height:0 才能让它在信息条固定高度后自适应剩余空间，
+     否则会按 16:9 撑开、把信息条挤出屏幕 */
+  flex: 1 1 0;
+  min-height: 0;
+  height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #000;
+  overflow: hidden;
+}
+
+/* 播放器填满容器，视频用 contain 自动留黑边（不变形、不溢出） */
+.playerArea > div {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.playerArea video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* ---------- 切换过渡动画 ---------- */
+.videoLayer {
+  width: 100%;
+  height: 100%;
+  will-change: transform, opacity;
+}
+
+/* 下一条：新视频自下而上滑入 */
+.layerInDown {
+  animation: layerInFromBottom 0.32s cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+
+/* 上一条：新视频自上而下滑入 */
+.layerInUp {
+  animation: layerInFromTop 0.32s cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+
+@keyframes layerInFromBottom {
+  from {
+    opacity: 0.35;
+    transform: translateY(6%) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes layerInFromTop {
+  from {
+    opacity: 0.35;
+    transform: translateY(-6%) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ---------- 顶部加载条 ---------- */
+.loadingBar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  z-index: 60;
+  background: linear-gradient(90deg, transparent, var(--pink), transparent);
+  background-size: 40% 100%;
+  background-repeat: no-repeat;
+  animation: loadingSlide 1s linear infinite;
+}
+
+@keyframes loadingSlide {
+  from {
+    background-position: -40% 0;
+  }
+  to {
+    background-position: 140% 0;
+  }
+}
+
+/* ---------- 错误态按钮 ---------- */
+.errorBtns {
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.retryBtn {
+  padding: 7px 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: rgba(0, 0, 0, 0.4);
+  color: #eee;
+  font-size: 13px;
+  transition: color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+
+.retryBtn:hover {
+  border-color: var(--pink);
+  color: #fff;
+  background: rgba(251, 114, 153, 0.35);
+}
+
+.playerMask {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.45);
+  z-index: 12;
+}
+
+.playerError {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: #bbb;
+  font-size: 13px;
+}
+
+.playerError > div {
+  font-size: 34px;
+}
+
+/* ---------- 信息条 ---------- */
+.infoBar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 22px;
+  background: var(--bg-elevated);
+  border-top: 1px solid var(--border);
+}
+
+.upAvatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--bg-active);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 0.15s;
+}
+
+.upAvatar:hover {
+  transform: scale(1.06);
+}
+
+.infoText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.videoTitle {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.metaRow {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.upName {
+  color: var(--pink);
+  font-weight: 500;
+}
+
+.detailBtn {
+  flex-shrink: 0;
+  padding: 8px 20px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--text-2);
+  transition: color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+
+.detailBtn:hover {
+  border-color: var(--pink);
+  color: var(--pink);
+  background: var(--pink-soft);
+}
+
+/* ---------- 底部提示 ---------- */
+.tips {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 8px;
+  font-size: 11.5px;
+  color: var(--text-3);
+  background: var(--bg-elevated);
+  border-top: 1px solid var(--border);
+}
+
+.tips kbd {
+  display: inline-block;
+  min-width: 18px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--bg-active);
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  font-family: inherit;
+  font-size: 10.5px;
+  text-align: center;
+}
+
+/* ---------- 顶部功能栏 ---------- */
+.topBar {
+  position: absolute;
+  top: 14px;
+  right: 18px;
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.topBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #eee;
+  font-size: 12.5px;
+  white-space: nowrap;
+  transition: color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+
+.topBtn:hover {
+  background: rgba(251, 114, 153, 0.75);
+  border-color: transparent;
+  color: #fff;
+}
+
+.topBtnOn {
+  background: rgba(251, 114, 153, 0.85);
+  border-color: transparent;
+  color: #fff;
+  font-weight: 600;
+}
+
+.topMenuWrap {
+  position: relative;
+  /* 让画质菜单浮在信息条/播放器之上，不被背景遮挡 */
+  z-index: 2000;
+}
+
+.topMenu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 140px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 6px;
+  border-radius: 10px;
+  background: rgba(28, 28, 32, 0.98);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+  animation: fadeIn var(--dur-base) var(--ease-out);
+  /* 必须高于信息条/播放器 */
+  z-index: 3000;
+}
+
+.topMenuItem {
+  display: block;
+  width: 100%;
+  padding: 8px 12px;
+  border-radius: 7px;
+  color: #ddd;
+  font-size: 12.5px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.topMenuItem:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.topMenuItemActive {
+  color: var(--pink);
+  font-weight: 600;
+  background: rgba(251, 114, 153, 0.16);
+}
+
+.topMenuEmpty {
+  padding: 10px 12px;
+  font-size: 12px;
+  color: #888;
+}
+
+/* ---------- 评论抽屉 ---------- */
+.drawerMask {
+  position: absolute;
+  inset: 0;
+  z-index: 80;
+  background: rgba(0, 0, 0, 0.45);
+  animation: fadeIn var(--dur-base) var(--ease-out);
+}
+
+.drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 81;
+  width: min(460px, 92%);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  border-left: 1px solid var(--border);
+  box-shadow: -12px 0 40px rgba(0, 0, 0, 0.35);
+  animation: drawerIn 0.24s cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+
+@keyframes drawerIn {
+  from {
+    transform: translateX(24px);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(0);
+    opacity: 1;
+  }
+}
+
+.drawerHead {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.drawerClose {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: var(--text-3);
+}
+
+.drawerClose:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.drawerBody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 14px 20px;
+}
+
+/* ---------- 顶部功能栏显隐 ---------- */
+.topBar {
+  transition: opacity 0.28s ease, transform 0.28s ease;
+}
+
+.topBarShow {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.topBarHidden {
+  opacity: 0;
+  transform: translateY(-8px);
+  pointer-events: none;
+}
+
+/* ---------- 长按倍速提示 ---------- */
+.boostHint {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 90;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: rgba(251, 114, 153, 0.92);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  pointer-events: none;
+  animation: fadeIn var(--dur-base) var(--ease-out);
+}
+
+/* ---------- 信息条：可选中文字 ---------- */
+.selectableInfo {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
+
+.selectableInfo .videoTitle {
+  cursor: text;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+/* ---------- 底部操作按钮组 ---------- */
+.actionBar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  flex: 1;
+  min-width: 0;
+}
+
+/* 底部弹出菜单（向上展开） */
+.topMenuUp {
+  bottom: calc(100% + 8px);
+  top: auto;
+}
+
+/* 信息条布局：按钮组在「查看详情」左侧 */
+.infoBar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 22px;
+  background: var(--bg-elevated);
+  border-top: 1px solid var(--border);
+  min-height: 64px;
+  box-sizing: border-box;
+  overflow: visible;
+  /* 让信息条及其内的弹窗浮在播放器之上 */
+  position: relative;
+  z-index: 50;
+  /* 声明为容器：内部按钮组按「自身实际可用宽度」自适应，
+     比按 viewport 断点猜要准确（侧边栏展开/收起、缩放都会影响实际宽度） */
+  container-type: inline-size;
+  container-name: infobar;
+}
+
+/* ---------- 底部操作按钮组 ---------- */
+.actionBar {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  flex: 1;
+  min-width: 0;
+  /* 不能 overflow:hidden —— 会裁切向上弹出的画质菜单 */
+  overflow: visible;
+}
+
+/* 按钮保持完整，不压缩文字 */
+.actionBar .topBtn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* 按钮内部：图标常驻，文字可隐藏 */
+.btnIcon {
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+.btnLabel {
+  flex-shrink: 0;
+  line-height: 1;
+}
+
+/* ---------- 容器查询：按信息条实际宽度自适应 ----------
+ * 窗口化（非最大化）时底部按钮总宽会超出可视区域，
+ * 导致最右侧按钮被裁切成单字（「不感兴趣」→「不」）。
+ *
+ * 用 @container 而不是 @media：按钮组在侧边栏展开时可用宽度会少 220px，
+ * 单看 viewport 宽度判断会误判。容器查询看的是真实可用宽度。
+ */
+@container infobar (max-width: 1180px) {
+  .infoBar {
+    gap: 10px;
+    padding: 9px 14px;
+  }
+
+  .actionBar {
+    gap: 5px;
+  }
+
+  .actionBar .topBtn {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  .detailBtn {
+    padding: 7px 14px;
+    font-size: 12px;
+  }
+}
+
+@container infobar (max-width: 1020px) {
+  .infoBar {
+    gap: 8px;
+    padding: 8px 12px;
+    min-height: 58px;
+  }
+
+  .actionBar {
+    gap: 4px;
+  }
+
+  .actionBar .topBtn {
+    padding: 6px 9px;
+    font-size: 11.5px;
+  }
+
+  .detailBtn {
+    padding: 6px 12px;
+    font-size: 11.5px;
+  }
+
+  .upAvatar {
+    width: 32px;
+    height: 32px;
+  }
+
+  .videoTitle {
+    font-size: 13px;
+  }
+}
+
+/* 再窄就只留图标：图标 + title 悬浮提示仍然完整可用 */
+@container infobar (max-width: 880px) {
+  .btnLabel {
+    display: none;
+  }
+
+  .actionBar .topBtn {
+    padding: 7px 10px;
+    font-size: 14px;
+  }
+
+  .detailBtn {
+    padding: 7px 12px;
+    font-size: 11.5px;
+  }
+
+  .upAvatar {
+    width: 30px;
+    height: 30px;
+  }
+
+  .videoTitle {
+    font-size: 12.5px;
+  }
+
+  .metaRow {
+    font-size: 11px;
+  }
+}
+
+/* 极窄：UP 主信息也收起，把空间全部给按钮 */
+@container infobar (max-width: 700px) {
+  .infoText {
+    display: none;
+  }
+}
+
+/* 底部弹出菜单（向上展开） */
+.topMenuUp {
+  bottom: calc(100% + 8px);
+  top: auto;
+}

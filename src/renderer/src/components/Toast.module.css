@@ -1,0 +1,85 @@
+.stack {
+  position: fixed;
+  top: calc(var(--header-h) + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--text);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-lg);
+  border: 1px solid var(--border);
+  animation: toastIn var(--dur-slow) var(--ease-emphasized);
+  white-space: nowrap;
+  max-width: 70vw;
+  will-change: transform, opacity;
+}
+
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(-12px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* 退场：向上淡出并轻微缩小，比「瞬间消失」自然。
+   时长 180ms，需与 Toast.tsx 的 TOAST_EXIT 保持一致。 */
+.toast.leaving {
+  animation: toastOut 180ms var(--ease-in) forwards;
+}
+
+@keyframes toastOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.96);
+  }
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.success .icon {
+  background: #2ecc71;
+}
+
+.error .icon {
+  background: #e74c3c;
+}
+
+.info .icon {
+  background: var(--blue, #00a1d6);
+}
+
+.message {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -1,0 +1,189 @@
+.page {
+  animation: fadeIn var(--dur-base) var(--ease-out);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+
+.keyword {
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--text-2);
+}
+
+.keyword span {
+  color: var(--pink);
+  font-weight: 700;
+}
+
+.tabs {
+  display: flex;
+  gap: 6px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--bg-hover);
+}
+
+.tab {
+  padding: 6px 18px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--text-2);
+  transition: color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+
+.tabActive {
+  background: var(--bg-elevated);
+  color: var(--pink);
+  font-weight: 600;
+  box-shadow: var(--shadow-sm);
+}
+
+.videoGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(212px, 1fr));
+  gap: 18px 16px;
+}
+
+/* ---------- 排序 ---------- */
+.orderBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+}
+
+.orderBtn {
+  padding: 6px 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--text-2);
+  border: 1px solid var(--border);
+  transition: color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+
+.orderBtn:hover {
+  border-color: var(--pink);
+  color: var(--pink);
+}
+
+.orderActive {
+  background: var(--pink-soft);
+  border-color: var(--pink);
+  color: var(--pink);
+  font-weight: 600;
+}
+
+/* ---------- 用户列表 ---------- */
+.userList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.userSkeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.userCard {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 18px;
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  transition: color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+
+.userCard:hover {
+  border-color: var(--pink);
+  box-shadow: var(--shadow-sm);
+}
+
+.avatar {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--bg-active);
+  flex-shrink: 0;
+}
+
+.userInfo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.userTop {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.uname {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.level {
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: var(--pink);
+  color: #fff;
+  font-weight: 600;
+}
+
+.liveBadge {
+  font-size: 10px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ff5c8a, #ff8fab);
+  color: #fff;
+  font-weight: 600;
+}
+
+.userStats {
+  display: flex;
+  gap: 14px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.usign {
+  font-size: 12px;
+  color: var(--text-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.userAction {
+  flex-shrink: 0;
+  padding: 6px 18px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--text-2);
+  transition: color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+
+.userAction:hover {
+  border-color: var(--pink);
+  color: var(--pink);
+  background: var(--pink-soft);
+}

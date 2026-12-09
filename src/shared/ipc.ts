@@ -1,0 +1,122 @@
+/**
+ * IPC 通道名称集中定义，主进程与 preload 共用，避免字符串拼写错误。
+ */
+export const IPC = {
+  // ---- 登录 ----
+  LOGIN_QR_CREATE: 'login:qr-create',
+  LOGIN_QR_POLL: 'login:qr-poll',
+  LOGIN_COOKIE_SET: 'login:cookie-set',
+  LOGIN_LOGOUT: 'login:logout',
+  LOGIN_NAV_GET: 'login:nav',
+  LOGIN_CAPTCHA: 'login:captcha',
+  LOGIN_SMS_SEND: 'login:sms-send',
+  LOGIN_SMS_LOGIN: 'login:sms-login',
+  LOGIN_EVENT: 'login:event',
+
+  // ---- 内容 ----
+  VIDEO_REGION: 'video:region',
+  VIDEO_RECOMMEND: 'video:recommend',
+  VIDEO_POPULAR: 'video:popular',
+  VIDEO_SEARCH: 'video:search',
+  /** 搜索联想词（输入时实时提示） */
+  SEARCH_SUGGEST: 'search:suggest',
+  /** 搜索热词 */
+  SEARCH_HOTWORDS: 'search:hotwords',
+  VIDEO_DETAIL: 'video:detail',
+  VIDEO_PLAYURL: 'video:playurl',
+  VIDEO_DANMAKU: 'video:danmaku',
+  VIDEO_TAGS: 'video:tags',
+  VIDEO_SHOT: 'video:shot',
+  DANMAKU_SEND: 'danmaku:send',
+
+  // ---- 评论区 ----
+  COMMENT_LIST: 'comment:list',
+  COMMENT_REPLIES: 'comment:replies',
+  COMMENT_ADD: 'comment:add',
+  COMMENT_LIKE: 'comment:like',
+
+  // ---- 三连 ----
+  VIDEO_RELATION: 'video:relation',
+  VIDEO_LIKE: 'video:like',
+  VIDEO_COIN: 'video:coin',
+  VIDEO_FAV: 'video:fav',
+  VIDEO_TRIPLE: 'video:triple',
+
+  // ---- 字幕 ----
+  SUBTITLE_LIST: 'subtitle:list',
+  SUBTITLE_BODY: 'subtitle:body',
+
+  // ---- UP 主空间 ----
+  UP_INFO: 'up:info',
+  UP_VIDEOS: 'up:videos',
+
+  // ---- 关注 ----
+  FOLLOW_STATE: 'follow:state',
+  FOLLOW_SET: 'follow:set',
+  FOLLOWINGS: 'follow:list',
+  /** 粉丝列表 */
+  FOLLOWERS: 'follow:followers',
+  /** 批量关注 / 取关 */
+  FOLLOW_BATCH: 'follow:batch',
+  /** 批量移除粉丝 */
+  FANS_REMOVE: 'follow:fans-remove',
+
+  // ---- 动态 ----
+  DYNAMIC_FEED: 'dynamic:feed',
+  DYNAMIC_SPACE: 'dynamic:space',
+  DYNAMIC_DETAIL: 'dynamic:detail',
+  DYNAMIC_LIKE: 'dynamic:like',
+
+  // ---- 消息 ----
+  MSG_UNREAD: 'msg:unread',
+  MSG_REPLY: 'msg:reply',
+  MSG_AT: 'msg:at',
+  MSG_LIKE: 'msg:like',
+  MSG_SESSIONS: 'msg:sessions',
+  MSG_HISTORY: 'msg:history',
+  MSG_SEND: 'msg:send',
+
+  // ---- 用户数据 ----
+  USER_FAVLIST: 'user:favlist',
+  USER_FAV_CONTENT: 'user:fav-content',
+  USER_FAV_CREATE: 'user:fav-create',
+  USER_FAV_EDIT: 'user:fav-edit',
+  USER_HISTORY: 'user:history',
+  USER_HISTORY_REPORT: 'user:history-report',
+  USER_TOVIEW: 'user:toview',
+  USER_TOVIEW_ADD: 'user:toview-add',
+  USER_TOVIEW_DEL: 'user:toview-del',
+
+  // ---- 下载 ----
+  DOWNLOAD_START: 'download:start',
+  DOWNLOAD_PROGRESS: 'download:progress',
+  DOWNLOAD_CANCEL: 'download:cancel',
+  DOWNLOAD_OPEN_DIR: 'download:open-dir',
+
+  // ---- 设置 ----
+  SETTINGS_GET: 'settings:get',
+  SETTINGS_SET: 'settings:set',
+  SETTINGS_PICK_DIR: 'settings:pick-dir',
+
+  // ---- 窗口 ----
+  WINDOW_MINIMIZE: 'window:minimize',
+  WINDOW_MAXIMIZE: 'window:maximize',
+  WINDOW_CLOSE: 'window:close',
+  WINDOW_OPEN_EXTERNAL: 'window:open-external',
+  /** 查询当前是否最大化（自绘标题栏切换图标用） */
+  WINDOW_IS_MAXIMIZED: 'window:is-maximized',
+  /** 主进程推送：窗口最大化状态变化（双击标题栏、Win+↑ 等也会触发） */
+  WINDOW_MAXIMIZE_CHANGED: 'window:maximize-changed',
+  /** 按当前主题同步标题栏控制按钮的颜色（自绘后仅保留兼容，不再使用原生 overlay） */
+  WINDOW_SET_OVERLAY: 'window:set-overlay',
+  /** 主进程在关闭窗口时请求渲染进程弹出「关闭确认」弹窗 */
+  WINDOW_ASK_CLOSE: 'window:ask-close',
+  /** 渲染进程回传用户的选择 */
+  WINDOW_CLOSE_RESULT: 'window:close-result',
+  /** 主进程通知渲染进程：窗口已隐藏到托盘，请暂停播放 */
+  WINDOW_HIDDEN_PAUSE: 'window:hidden-pause',
+  /** 托盘菜单：暂停 / 继续播放 */
+  WINDOW_TOGGLE_PLAY: 'window:toggle-play'
+} as const
+
+export type IpcChannel = (typeof IPC)[keyof typeof IPC]

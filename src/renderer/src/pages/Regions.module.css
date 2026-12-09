@@ -1,0 +1,85 @@
+.page {
+  animation: fadeIn var(--dur-base) var(--ease-out);
+}
+
+.regionBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 14px;
+}
+
+.regionBtn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 15px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  color: var(--text-2);
+  transition: color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+
+.regionBtn:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.regionActive {
+  background: linear-gradient(135deg, var(--pink), #ff96b0);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 3px 12px rgba(251, 114, 153, 0.35);
+}
+
+.regionActive:hover {
+  background: linear-gradient(135deg, var(--pink), #ff96b0);
+  color: #fff;
+}
+
+.regionIcon {
+  font-size: 15px;
+}
+
+.subBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.subBtn {
+  padding: 5px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--text-2);
+  border: 1px solid var(--border);
+  transition: color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+
+.subBtn:hover {
+  border-color: var(--pink);
+  color: var(--pink);
+}
+
+.subActive {
+  background: var(--pink-soft);
+  border-color: var(--pink);
+  color: var(--pink);
+  font-weight: 600;
+}
+
+.totalHint {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(212px, 1fr));
+  gap: 18px 16px;
+}

@@ -1,0 +1,221 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 3200;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(6px);
+  animation: fadeIn var(--dur-base) var(--ease-out);
+}
+
+.modal {
+  width: 380px;
+  max-width: calc(100vw - 48px);
+  padding: 24px 22px 18px;
+  border-radius: 18px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.45);
+  text-align: center;
+  animation: slideUp var(--dur-slow) var(--ease-emphasized);
+}
+
+/* ---------- 图标 ---------- */
+.iconWrap {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 13px;
+}
+
+.coinIcon {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: linear-gradient(140deg, #ffd666, #ffb020);
+  box-shadow: 0 8px 22px rgba(255, 176, 32, 0.42);
+}
+
+.coinFace {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  color: #d98b00;
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.title {
+  font-size: 16.5px;
+  font-weight: 700;
+  margin-bottom: 7px;
+}
+
+.desc {
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--text-3);
+  margin-bottom: 18px;
+  padding: 0 8px;
+}
+
+/* ---------- 硬币数量 ---------- */
+.countRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.countCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 10px 11px;
+  border-radius: 13px;
+  border: 1.5px solid var(--border);
+  background: var(--bg);
+  transition: color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+
+.countCard:hover:not(:disabled) {
+  border-color: #ffb020;
+  background: rgba(255, 176, 32, 0.08);
+  transform: translateY(-1px);
+}
+
+.countCardActive {
+  border-color: #ffb020;
+  background: rgba(255, 176, 32, 0.12);
+  box-shadow: 0 0 0 3px rgba(255, 176, 32, 0.14);
+}
+
+.countCardDisabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.coinStack {
+  display: flex;
+  gap: 3px;
+  height: 26px;
+  align-items: center;
+}
+
+.miniCoin {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: linear-gradient(140deg, #ffd666, #ffb020);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  box-shadow: 0 2px 6px rgba(255, 176, 32, 0.4);
+}
+
+.countLabel {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-2);
+}
+
+.countCardActive .countLabel {
+  color: #d98b00;
+}
+
+/* ---------- 同时点赞 ---------- */
+.likeRow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: var(--bg);
+  cursor: pointer;
+  text-align: left;
+  margin-bottom: 16px;
+  transition: background 0.15s;
+}
+
+.likeRow:hover {
+  background: var(--bg-hover);
+}
+
+.likeRowDisabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.likeRow input {
+  flex-shrink: 0;
+  accent-color: #ffb020;
+  cursor: pointer;
+}
+
+.likeText {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.likeText strong {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.likeText em {
+  font-style: normal;
+  font-size: 11px;
+  color: var(--text-3);
+}
+
+/* ---------- 底部按钮 ---------- */
+.footer {
+  display: flex;
+  gap: 10px;
+}
+
+.cancelBtn {
+  flex: 1;
+  padding: 10px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--text-2);
+}
+
+.cancelBtn:hover {
+  background: var(--bg-hover);
+}
+
+.confirmBtn {
+  flex: 1.4;
+  padding: 10px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #ffc53d, #ff9f0a);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 6px 16px rgba(255, 159, 10, 0.32);
+  transition: color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+}
+
+.confirmBtn:hover:not(:disabled) {
+  filter: brightness(1.05);
+  transform: translateY(-1px);
+}
+
+.confirmBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+}

@@ -1,0 +1,757 @@
+.player {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  /* 默认按 16:9 显示；若父容器高度受限，则收缩为高度优先（见下方 .playerFill） */
+  aspect-ratio: 16 / 9;
+  max-height: 100%;
+  background: #000;
+  overflow: hidden;
+  cursor: default;
+}
+
+/* 容器高度不足时（如刷视频页），完全按父容器填充 */
+.playerFill {
+  aspect-ratio: auto;
+  height: 100%;
+}
+
+/* 控制栏隐藏时，鼠标指针一起隐藏（与官方客户端一致）。
+   避免光标悬在画面上遮挡内容。鼠标一移动就会重新显示。 */
+.hideCursor,
+.hideCursor * {
+  cursor: none !important;
+}
+
+.player:fullscreen {
+  aspect-ratio: auto;
+  width: 100vw;
+  height: 100vh;
+}
+
+/* 全屏时控制条与按钮更宽松，行为与窗口内一致：
+   按钮隐藏 → 进度条下沉到屏幕最底部 */
+.player:fullscreen .controls {
+  padding-left: 24px;
+  padding-right: 24px;
+}
+
+.player:fullscreen .controlsOpen .buttonRow {
+  max-height: 90px;
+  margin-bottom: 12px;
+}
+
+video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  background: #000;
+}
+
+/* ---------- 弹幕层 ---------- */
+.danmakuCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+
+/* ---------- 播放失败提示 ---------- */
+.mediaErrorLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #ddd;
+  padding: 24px;
+  text-align: center;
+}
+
+.mediaErrorIcon {
+  font-size: 34px;
+}
+
+.mediaErrorText {
+  font-size: 13.5px;
+  max-width: 420px;
+  line-height: 1.6;
+}
+
+.mediaErrorBtns {
+  margin-top: 4px;
+}
+
+.mediaErrorBtn {
+  padding: 7px 24px;
+  border-radius: 999px;
+  background: var(--pink);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.mediaErrorBtn:hover {
+  background: var(--pink-hover);
+}
+
+/* ---------- 字幕层 ---------- */
+.subtitleLayer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 68px;
+  z-index: 4;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+  padding: 0 8%;
+}
+
+.subtitleText {
+  max-width: 100%;
+  padding: 4px 12px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+  font-size: 18px;
+  line-height: 1.5;
+  font-weight: 500;
+  text-align: center;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* ---------- 中央播放按钮 ---------- */
+.centerPlay {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: grid;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(4px);
+  z-index: 3;
+  transition: color var(--dur-base) var(--ease-standard), background-color var(--dur-base) var(--ease-standard), border-color var(--dur-base) var(--ease-standard), box-shadow var(--dur-base) var(--ease-out);
+}
+
+.centerPlay:hover {
+  background: rgba(251, 114, 153, 0.85);
+  transform: translate(-50%, -50%) scale(1.08);
+}
+
+/* ---------- 控制区 ---------- */
+/* 行为对齐 B 站原版：
+   - 鼠标活动时：进度条在上、按钮行在下，两者一起显示
+   - 空闲时：按钮行高度塌缩为 0，进度条自动下沉贴到视频最底部
+   用 max-height 过渡实现"塌缩"，而不是只改 opacity（那样按钮仍占位）。 */
+.controls {
+  position: absolute;
+  inset: auto 0 0 0;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 24px 16px 0;
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.82));
+  box-sizing: border-box;
+  pointer-events: none;
+  transition: padding-bottom 0.24s ease;
+}
+
+/* 空闲态：底部不留空隙，进度条贴底 */
+.controls:not(.controlsOpen) {
+  padding-bottom: 2px;
+  background: none;
+}
+
+/* 进度条始终可交互 */
+.controls .progressRow {
+  pointer-events: auto;
+}
+
+/* 按钮行：展开/收起时高度一起变化，让进度条自动下沉 */
+.controls .buttonRow {
+  max-height: 0;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transform: translateY(6px);
+  transition:
+    max-height 0.24s ease,
+    opacity 0.2s ease,
+    transform 0.2s ease,
+    margin 0.24s ease;
+}
+
+/* 只在 controlsOpen（JS 状态）时展开。
+   不再用 .player:hover —— CDP 里鼠标移出窗口后 :hover 仍可能为真，
+   会导致按钮永不收起、进度条无法下沉。鼠标移动已由 onMouseMove 处理。 */
+.controlsOpen .buttonRow {
+  max-height: 80px;
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+  margin-bottom: 8px;
+  /* 展开时必须允许向上溢出的倍速/清晰度菜单可见。
+     收起态的 overflow:hidden 只用于高度塌缩动画。 */
+  overflow: visible;
+}
+
+/* ---------- 进度条 ---------- */
+.progressRow {
+  padding: 6px 0 4px;
+  flex-shrink: 0;
+}
+
+/* 进度条常驻可见：即使控制条隐藏，进度条也保留淡淡的底轨 */
+.progressBar {
+  position: relative;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  cursor: pointer;
+  transition:
+    height 0.18s cubic-bezier(0.22, 0.8, 0.3, 1),
+    box-shadow 0.18s ease;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+.progressBar:hover {
+  height: 8px;
+  box-shadow:
+    inset 0 1px 2px rgba(0, 0, 0, 0.25),
+    0 0 0 1px rgba(251, 114, 153, 0.35);
+}
+
+.bufferedTrack {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.32);
+  transition: width 0.3s ease;
+}
+
+.playedTrack {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #fb7299, #ffa8c0 60%, #ffd0dd);
+  box-shadow: 0 0 10px rgba(251, 114, 153, 0.55);
+  transition: width 0.1s linear;
+}
+
+/* 播放头：小圆点 + 外发光，悬停放大 */
+.thumb {
+  position: absolute;
+  right: -7px;
+  top: 50%;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow:
+    0 0 0 3px rgba(251, 114, 153, 0.45),
+    0 2px 8px rgba(0, 0, 0, 0.45);
+  transform: translateY(-50%) scale(0.6);
+  transition: transform 0.18s cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+
+.progressBar:hover .thumb {
+  transform: translateY(-50%) scale(1.15);
+}
+
+/* ---------- 按钮行 ---------- */
+.buttonRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  /* 不换行：换行会导致按钮错位/上下跳动。窗口窄时让右侧按钮组自然溢出隐藏，
+     由 leftGroup/rightGroup 内部的 flex 处理挤压 */
+  flex-wrap: nowrap;
+  min-width: 0;
+  box-sizing: border-box;
+  /* 收起时高度由 .controls .buttonRow 的 max-height 控制 */
+}
+
+.leftGroup,
+.rightGroup {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
+  min-width: 0;
+  flex-shrink: 1;
+}
+
+/* 右侧按钮组内的弹出菜单（倍速/清晰度）向上溢出，
+   不能设置 overflow:hidden，否则菜单被裁掉点不出来。
+   窄窗口下用 flex-shrink 让按钮自身压缩即可。 */
+.rightGroup {
+  overflow: visible;
+}
+
+.leftGroup {
+  overflow: hidden;
+}
+
+.ctrlBtn {
+  display: grid;
+  place-items: center;
+  min-width: 32px;
+  height: 32px;
+  padding: 0 6px;
+  border-radius: 6px;
+  color: #fff;
+  font-size: 13px;
+  transition: background 0.15s;
+}
+
+.ctrlBtn:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+/* 播放器内的控件不显示全局粉色焦点框。
+   播放器是「遥控器式」交互：方向键/空格由 Player 自己接管，
+   焦点框只会干扰观感（尤其全屏时）。用键盘 Tab 进入时给一个
+   更柔和的白色描边作为可访问性兜底。 */
+.player button:focus-visible,
+.player input:focus-visible {
+  outline: none;
+}
+
+.player button:focus-visible {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.45);
+}
+
+.textBtn {
+  padding: 0 10px;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.timeLabel {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.85);
+  font-variant-numeric: tabular-nums;
+  margin: 0 6px;
+  white-space: nowrap;
+}
+
+/* ---------- 音量 ---------- */
+.volumeWrap {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.volumeSlider {
+  width: 0;
+  height: 4px;
+  opacity: 0;
+  transition:
+    width 0.2s,
+    opacity 0.2s;
+  accent-color: var(--pink);
+  cursor: pointer;
+}
+
+.volumeWrap:hover .volumeSlider {
+  width: 72px;
+  opacity: 1;
+}
+
+/* ---------- 菜单 ---------- */
+.menuWrap {
+  position: relative;
+}
+
+.menu {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  min-width: 76px;
+  padding: 5px;
+  border-radius: 8px;
+  background: rgba(28, 28, 32, 0.96);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+  animation: fadeIn var(--dur-base) var(--ease-out);
+  z-index: 10;
+}
+
+.menuUp {
+  bottom: 40px;
+}
+
+.menuItem {
+  padding: 6px 12px;
+  border-radius: 5px;
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.85);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.menuItem:hover {
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* 大会员画质角标 */
+.vipTag {
+  margin-left: 6px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: linear-gradient(135deg, var(--pink), #ff96b0);
+  color: #fff;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 600;
+  vertical-align: middle;
+}
+
+.menuItemActive {
+  color: var(--pink);
+  font-weight: 600;
+}
+
+/* ---------- 弹幕输入 ---------- */
+.danmakuInputWrap {
+  position: absolute;
+  left: 50%;
+  bottom: 76px;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: flex;
+  gap: 8px;
+  width: min(520px, 80%);
+  padding: 8px;
+  border-radius: 10px;
+  background: rgba(20, 20, 24, 0.92);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  animation: slideUp var(--dur-slow) var(--ease-emphasized);
+}
+
+.danmakuInput {
+  flex: 1;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.08);
+  color: #fff;
+  font-size: 13px;
+}
+
+.danmakuInput::placeholder {
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.danmakuInput:focus {
+  border-color: var(--pink);
+}
+
+.sendBtn {
+  padding: 0 18px;
+  border-radius: 7px;
+  background: var(--pink);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sendBtn:hover {
+  background: var(--pink-hover);
+}
+
+/* ---------- 缓冲指示 ---------- */
+.bufferingLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.18);
+  pointer-events: none;
+}
+
+/* ---------- 进度条悬停预览 ---------- */
+.hoverPreview {
+  position: absolute;
+  bottom: 16px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.hoverThumb {
+  width: 128px;
+  height: 72px;
+  border-radius: 6px;
+  background-repeat: no-repeat;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.hoverTime {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.8);
+  color: #fff;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 缩略图尺寸约束（避免遮挡画面） */
+.hoverThumb {
+  max-width: 128px;
+  max-height: 72px;
+}
+
+.hoverThumb {
+  background-repeat: no-repeat;
+  background-color: rgba(0, 0, 0, 0.4);
+}
+
+/* ---------- Hi-Res 音轨按钮 ---------- */
+/* Hi-Res 开启态：与主题一致的粉色高亮。
+ *
+ * 历史：
+ *   1. 最初是金色 #d4a017 + ::after 画的 2px 金色横线 —— 在深色控制栏上
+ *      像一条多余的污渍，已移除横线。
+ *   2. 之后仍是金色文字，与整个粉色的主题（--pink: #fb7299）不搭，
+ *      用户反馈后统一改为粉色。
+ *
+ * 用 --pink-hover（#fc8bab）而不是 --pink（#fb7299）：
+ * 控制栏是半透明深色背景，稍亮的粉色对比度更好、更清晰。 */
+.hiResOn {
+  color: var(--pink-hover, #fc8bab) !important;
+  font-weight: 700;
+  text-shadow: 0 0 8px rgba(251, 114, 153, 0.55);
+}
+
+/* ---------- 进度条（重设计） ---------- */
+.progressBar {
+  position: relative;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  cursor: pointer;
+  transition:
+    height 0.18s cubic-bezier(0.22, 0.8, 0.3, 1),
+    box-shadow 0.18s ease;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+/* ---------- 移动端手势提示 ---------- */
+.gestureHint {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+  animation: fadeIn var(--dur-base) var(--ease-out);
+}
+
+.gestureIcon {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.gestureLabel {
+  font-size: 12px;
+  color: #fff;
+  font-weight: 600;
+}
+
+.gestureBar {
+  width: 80px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.25);
+  overflow: hidden;
+}
+
+.gestureBarFill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--pink), #ff96b0);
+  transition: width 0.1s ease;
+}
+
+/* ---------- 键盘调节音量提示（右下角轻量小条） ---------- */
+.volumeHint {
+  position: absolute;
+  right: 18px;
+  bottom: 86px;
+  z-index: 31;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.66);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+  animation: volumeHintIn 0.14s ease;
+}
+
+@keyframes volumeHintIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.volumeHintIcon {
+  font-size: 14px;
+  line-height: 1;
+}
+
+.volumeHintBar {
+  width: 72px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+  overflow: hidden;
+}
+
+.volumeHintFill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--pink), #ff96b0);
+  transition: width 0.1s ease;
+}
+
+.volumeHintPct {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #fff;
+  font-variant-numeric: tabular-nums;
+  min-width: 30px;
+  text-align: right;
+}
+
+
+/* ---------- 快捷键帮助面板 ---------- */
+.shortcutsOverlay {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(3px);
+  animation: fadeIn 160ms var(--ease-out);
+  cursor: default !important;
+}
+
+.shortcutsPanel {
+  min-width: 340px;
+  max-width: 90%;
+  padding: 18px 20px;
+  border-radius: 12px;
+  background: rgba(24, 26, 31, 0.97);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 16px 44px rgba(0, 0, 0, 0.5);
+  color: #fff;
+  cursor: default !important;
+}
+
+.shortcutsHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.shortcutsClose {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.6);
+  background: transparent;
+  transition: color var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard);
+  cursor: pointer !important;
+}
+
+.shortcutsClose:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.shortcutsGrid {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.shortcutRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.shortcutKey {
+  flex-shrink: 0;
+  min-width: 88px;
+  padding: 3px 8px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-family: inherit;
+  font-size: 11.5px;
+  text-align: center;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.shortcutDesc {
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
