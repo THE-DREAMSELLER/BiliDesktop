@@ -8,6 +8,7 @@ import type {
   PlayInfo,
   SubtitleCue,
   SubtitleTrack,
+  VideoCard,
   VideoDetail,
   VideoRelation
 } from '../../../shared/types'
@@ -580,12 +581,30 @@ export function VideoPage(): JSX.Element {
   const seasonEpisodes = detail?.season?.episodes ?? []
   const hasSelection = (detail?.pages?.length ?? 0) > 1 || seasonEpisodes.length > 0
 
+  /* ---------- 相关推荐（播放结束后「播放下一条」用） ---------- */
+  const [related, setRelated] = useState<VideoCard[]>([])
+  useEffect(() => {
+    if (!detail?.bvid) return
+    let cancelled = false
+    void (async () => {
+      try {
+        const list = await window.bili.related(detail.bvid)
+        if (!cancelled && list.ok) setRelated(list.data)
+      } catch {
+        /* 推荐拿不到不影响播放 */
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [detail?.bvid])
+
   /* ---------- 自动连播 ----------
    * 分P/合集视频播完后自动切下一集，形成「追剧」闭环。
-   * 原来 onEnded 只弹一个「播放完毕」的 toast，用户必须手动点选集，
-   * 而选集面板藏在右上角，体验断裂。
+   * 普通单集视频没有下一集，但用户播完后大概率还想接着看点什么 ——
+   * 所以用相关推荐的第一条兜底，弹出「播放下一条」。
    *
-   * 策略：播完先给 3 秒倒计时（可取消），再自动切下一集。
+   * 策略：播完先给 3 秒倒计时（可取消），再自动切下一条。
    * 最后一集不自动跳转，避免循环。
    */
   const nextEpisode = useMemo(() => {
@@ -595,19 +614,55 @@ export function VideoPage(): JSX.Element {
       const idx = seasonEpisodes.findIndex((e) => e.cid === cid)
       if (idx >= 0 && idx < seasonEpisodes.length - 1) {
         const ep = seasonEpisodes[idx + 1]
-        return { cid: ep.cid, label: ep.title || `第 ${idx + 2} 集` }
+        /* 必须把 bvid 一起带出来。
+         *
+         * 踩过的坑：合集里每一集是**独立的稿件**，各有自己的 bvid。
+         * 原来这里只返回 cid，切换时也只 setCid，于是拿「当前视频的 bvid
+         * + 下一集的 cid」去请求播放地址 —— B 站找不到这个组合，
+         * 直接返回「啥都木有」，播放器就变成错误态。
+         * 只有同一稿件内的分P才是「bvid 不变、只换 cid」。 */
+        return {
+          cid: ep.cid,
+          bvid: ep.bvid,
+          aid: ep.aid,
+          label: ep.title || `第 ${idx + 2} 集`,
+          kind: 'episode' as const
+        }
       }
       return null
     }
-    // 分P
+    // 分P：同一稿件，bvid 不变
     const pages = detail.pages ?? []
     const pIdx = pages.findIndex((p) => p.cid === cid)
     if (pIdx >= 0 && pIdx < pages.length - 1) {
       const p = pages[pIdx + 1]
-      return { cid: p.cid, label: p.part || `P${p.page}` }
+      return {
+        cid: p.cid,
+        bvid: detail.bvid,
+        aid: detail.aid,
+        label: p.part || `P${p.page}`,
+        kind: 'page' as const
+      }
+    }
+    /* 单集视频：用相关推荐第一条兜底。
+     *
+     * 之前这里直接 return null，于是普通视频播完只会弹一句
+     * 「播放完毕」就停住了 —— 用户反馈「播放下一个的弹窗没了」。
+     * 现在接上相关推荐，播完照样有倒计时和「立即播放」。
+     * 只取第一条：倒计时自动跳转不应该跳到一条用户完全没预期的视频，
+     * 第一条是 B 站按相关度排的，最贴近当前内容。 */
+    const first = related.find((v) => v.bvid && v.bvid !== detail.bvid)
+    if (first) {
+      return {
+        cid: first.cid,
+        bvid: first.bvid,
+        aid: first.aid,
+        label: first.title,
+        kind: 'related' as const
+      }
     }
     return null
-  }, [detail, cid, seasonEpisodes])
+  }, [detail, cid, seasonEpisodes, related])
 
   /** 连播倒计时（秒）；null 表示未激活 */
   const [autoNextIn, setAutoNextIn] = useState<number | null>(null)
@@ -630,14 +685,26 @@ export function VideoPage(): JSX.Element {
       const target = nextEpisode
       setAutoNextIn(null)
       if (target) {
-        setCid(target.cid)
+        /* 跨稿件必须走路由跳转，不能只换 cid。
+         *
+         * 合集里每集是独立稿件，bvid/aid/cid 三者都是新的；相关推荐更是
+         * 完全不同的稿件。只 setCid 会让播放器用旧 bvid + 新 cid 请求
+         * 播放地址，接口返回「啥都木有」。
+         * 走 navigate 会触发路由变化 → 详情重新加载 → bvidRef/aidRef 更新。
+         *
+         * 同一稿件的分P才只换 cid（bvid 不变）。 */
+        if (target.bvid && target.bvid !== detail?.bvid) {
+          navigate(`/video/${target.bvid}`)
+        } else {
+          setCid(target.cid)
+        }
         toast(`正在播放：${target.label}`, 'info')
       }
       return
     }
     const timer = setTimeout(() => setAutoNextIn((v) => (v == null ? null : v - 1)), 1000)
     return () => clearTimeout(timer)
-  }, [autoNextIn, nextEpisode, toast])
+  }, [autoNextIn, nextEpisode, toast, navigate, detail?.bvid])
 
   /** 切换 cid 时取消残留的连播倒计时 */
   useEffect(() => {
@@ -697,14 +764,24 @@ export function VideoPage(): JSX.Element {
           >
             <div className={styles.autoNextCard}>
               <div className={styles.autoNextTitle}>
-                {autoNextIn > 0 ? `${autoNextIn} 秒后播放下一集` : '正在切换…'}
+                {autoNextIn > 0
+                  ? nextEpisode.kind === 'related'
+                    ? `${autoNextIn} 秒后播放下一条推荐`
+                    : `${autoNextIn} 秒后播放下一集`
+                  : '正在切换…'}
               </div>
               <div className={styles.autoNextName}>{nextEpisode.label}</div>
               <div className={styles.autoNextActions}>
                 <button
                   className={styles.autoNextPlay}
                   onClick={() => {
-                    setCid(nextEpisode.cid)
+                    /* 和倒计时结束时同样的逻辑：跨稿件要走路由，
+                     * 否则会用旧 bvid + 新 cid 请求，接口返回「啥都木有」。 */
+                    if (nextEpisode.bvid && nextEpisode.bvid !== detail?.bvid) {
+                      navigate(`/video/${nextEpisode.bvid}`)
+                    } else {
+                      setCid(nextEpisode.cid)
+                    }
                     setAutoNextIn(null)
                   }}
                 >

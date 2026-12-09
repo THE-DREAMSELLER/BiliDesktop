@@ -137,6 +137,9 @@ export function registerIpcHandlers(getWindow: WindowGetter): void {
       safe(() => content.fetchDanmaku(params.cid, params.aid, params.duration))
   )
   ipcMain.handle(IPC.VIDEO_TAGS, (_e, bvid: string) => safe(() => content.fetchVideoTags(bvid)))
+  ipcMain.handle(IPC.VIDEO_RELATED, (_e, bvid: string) =>
+    safe(() => content.fetchRelatedVideos(bvid))
+  )
   ipcMain.handle(IPC.VIDEO_SHOT, (_e, p: { bvid: string; cid: number }) =>
     safe(() => content.fetchVideoShot(p))
   )

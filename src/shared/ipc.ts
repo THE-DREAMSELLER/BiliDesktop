@@ -26,6 +26,7 @@ export const IPC = {
   VIDEO_PLAYURL: 'video:playurl',
   VIDEO_DANMAKU: 'video:danmaku',
   VIDEO_TAGS: 'video:tags',
+  VIDEO_RELATED: 'video:related',
   VIDEO_SHOT: 'video:shot',
   DANMAKU_SEND: 'danmaku:send',
 

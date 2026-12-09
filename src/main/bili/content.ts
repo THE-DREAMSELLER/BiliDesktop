@@ -712,6 +712,58 @@ export async function fetchVideoShot(params: {
 }
 
 /**
+ * 相关推荐视频（播放结束后「播放下一条」用）。
+ *
+ * 用 B 站网页版的 related 接口。这个接口返回的是「看了这个视频的人还在看」
+ * 的推荐列表，顺序由 B 站自己排，第一条通常就是最相关的。
+ *
+ * 注意接口可能返回自己，调用方要过滤掉当前视频。
+ */
+export async function fetchRelatedVideos(bvid: string): Promise<VideoCard[]> {
+  const data = await request<
+    {
+      aid: number
+      bvid: string
+      cid?: number
+      pic: string
+      title: string
+      pubdate?: number
+      duration?: number
+      owner?: { mid?: number; name?: string; face?: string }
+      stat?: { view?: number; danmaku?: number; like?: number }
+      desc?: string
+      tid?: number
+      tname?: string
+    }[]
+  >('/x/web-interface/archive/related', { bvid })
+
+  return (data ?? [])
+    .filter((v) => v?.bvid && v.bvid !== bvid && v.title)
+    .map((v) => ({
+      aid: Number(v.aid ?? 0),
+      bvid: v.bvid,
+      cid: Number(v.cid ?? 0),
+      title: v.title,
+      cover: normalizeCover(v.pic),
+      duration: Number(v.duration ?? 0),
+      pubdate: Number(v.pubdate ?? 0),
+      owner: {
+        mid: Number(v.owner?.mid ?? 0),
+        name: v.owner?.name ?? '',
+        face: normalizeCover(v.owner?.face)
+      },
+      stat: {
+        view: Number(v.stat?.view ?? 0),
+        danmaku: Number(v.stat?.danmaku ?? 0),
+        like: Number(v.stat?.like ?? 0)
+      },
+      desc: v.desc,
+      tid: v.tid,
+      tname: v.tname
+    }))
+}
+
+/**
  * 视频标签列表（用于"屏蔽此标签"）
  */
 export async function fetchVideoTags(bvid: string): Promise<{ id: number; name: string }[]> {

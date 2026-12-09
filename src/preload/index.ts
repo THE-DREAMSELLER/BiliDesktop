@@ -87,6 +87,7 @@ const api = {
   danmaku: (params: { cid: number; aid?: number; duration?: number }) =>
     invoke<DanmakuItem[]>(IPC.VIDEO_DANMAKU, params),
   tags: (bvid: string) => invoke<{ id: number; name: string }[]>(IPC.VIDEO_TAGS, bvid),
+  related: (bvid: string) => invoke<VideoCard[]>(IPC.VIDEO_RELATED, bvid),
   videoShot: (params: { bvid: string; cid: number }) => invoke<VideoShot | null>(IPC.VIDEO_SHOT, params),
   sendDanmaku: (params: {
     cid: number
