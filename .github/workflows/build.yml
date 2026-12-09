@@ -1,7 +1,7 @@
 name: Build & Release
 
 # 打 tag 时自动打包并创建 Release。
-# 手动触发（workflow_dispatch）只打包，不发布，便于验证构建是否正常。
+# 手动触发（workflow_dispatch）只打包、不发布，便于验证构建是否正常。
 on:
   push:
     tags:
@@ -18,16 +18,35 @@ jobs:
       - name: 检出代码
         uses: actions/checkout@v4
 
-      - name: 安装 pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 9
-
+      # 顺序很重要：先 Node 再 pnpm。
+      # 反过来写（pnpm 在前 + setup-node 的 cache: pnpm）会让
+      # 「安装 Node.js」这一步直接失败 —— 实测踩过。
       - name: 安装 Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: pnpm
+
+      # 不写 version：让 action 读取 package.json 的 packageManager 字段，
+      # 避免与其中固定的版本号冲突。
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          run_install: false
+
+      - name: 读取 pnpm store 路径
+        id: pnpm-store
+        shell: pwsh
+        run: |
+          $dir = pnpm store path
+          "dir=$dir" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: 缓存 pnpm store
+        uses: actions/cache@v4
+        with:
+          path: ${{ steps.pnpm-store.outputs.dir }}
+          key: ${{ runner.os }}-pnpm-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-
 
       - name: 安装依赖
         run: pnpm install --frozen-lockfile
@@ -36,21 +55,34 @@ jobs:
         run: pnpm typecheck
 
       # ffmpeg 未纳入版本管理（约 63MB）。
-      # 构建时尝试下载，失败也不阻断打包 —— 应用本身在缺少 ffmpeg 时会降级。
+      # 下载失败不阻断打包 —— 应用本身在缺少 ffmpeg 时会降级（保留分离文件并提示）。
       - name: 准备 ffmpeg（可选）
         continue-on-error: true
+        shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path resources | Out-Null
-          Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile ffmpeg.zip
-          Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-tmp -Force
-          $exe = Get-ChildItem -Path ffmpeg-tmp -Recurse -Filter ffmpeg.exe | Select-Object -First 1
-          if ($exe) { Copy-Item $exe.FullName -Destination resources/ffmpeg.exe -Force }
-          Remove-Item ffmpeg.zip, ffmpeg-tmp -Recurse -Force -ErrorAction SilentlyContinue
+          try {
+            Invoke-WebRequest -Uri "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip" -OutFile ffmpeg.zip -TimeoutSec 180
+            Expand-Archive ffmpeg.zip -DestinationPath ffmpeg-tmp -Force
+            $exe = Get-ChildItem -Path ffmpeg-tmp -Recurse -Filter ffmpeg.exe | Select-Object -First 1
+            if ($exe) {
+              Copy-Item $exe.FullName -Destination resources/ffmpeg.exe -Force
+              Write-Host "ffmpeg 已就位: $((Get-Item resources/ffmpeg.exe).Length) bytes"
+            }
+          } catch {
+            Write-Host "ffmpeg 下载失败，跳过（不影响打包）: $_"
+          } finally {
+            Remove-Item ffmpeg.zip, ffmpeg-tmp -Recurse -Force -ErrorAction SilentlyContinue
+          }
 
       - name: 打包
         run: pnpm dist:win
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 列出产物
+        shell: pwsh
+        run: Get-ChildItem release -Filter *.exe | Select-Object Name, Length
 
       - name: 上传构建产物
         uses: actions/upload-artifact@v4
@@ -61,6 +93,7 @@ jobs:
             release/*.blockmap
           retention-days: 7
 
+      # 只在 tag 触发时发布。手动触发只产出 artifact，不会动 Release。
       - name: 创建 Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
