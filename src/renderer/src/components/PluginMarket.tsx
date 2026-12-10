@@ -27,6 +27,8 @@ export function PluginMarket(): JSX.Element {
   const [addInput, setAddInput] = useState('')
   const [showAdd, setShowAdd] = useState(false)
   const [notice, setNotice] = useState('')
+  /** 是否展开「插件开发文档」（本地内置，不依赖网络） */
+  const [showDoc, setShowDoc] = useState(false)
 
   const loadRepos = useCallback(async (): Promise<void> => {
     try {
@@ -166,8 +168,117 @@ export function PluginMarket(): JSX.Element {
           <button className={styles.addRepoBtn} onClick={() => setShowAdd((v) => !v)}>
             + 添加仓库
           </button>
+          <button
+            className={`${styles.addRepoBtn} ${showDoc ? styles.docBtnOn : ''}`}
+            onClick={() => setShowDoc((v) => !v)}
+            title="查看插件开发文档（离线）"
+          >
+            开发文档
+          </button>
         </div>
       </div>
+
+      {/* ---------- 插件开发文档（本地内置，不依赖网络） ---------- */}
+      {showDoc && (
+        <div className={styles.docBox}>
+          <div className={styles.docTitle}>插件仓库格式</div>
+          <p className={styles.docText}>
+            任何 GitHub 仓库只要在根目录放一个 <code>plugins/index.json</code>，
+            就能被这里的「添加仓库」收录。目录结构：
+          </p>
+          <pre className={styles.docCode}>{`plugins/
+  index.json              ← 插件清单
+  my-plugin/
+    plugin.json           ← 插件元信息
+    index.js              ← 插件代码（可选）
+    README.md             ← 说明（可选）`}</pre>
+
+          <div className={styles.docTitle}>plugins/index.json</div>
+          <pre className={styles.docCode}>{`[
+  {
+    "id": "my-plugin",
+    "name": "我的插件",
+    "version": "1.0.0",
+    "description": "插件做什么",
+    "author": "你的名字",
+    "dir": "plugins/my-plugin",
+    "permissions": ["video", "toast"],
+    "tags": ["工具"]
+  }
+]`}</pre>
+
+          <div className={styles.docTitle}>plugin.json</div>
+          <pre className={styles.docCode}>{`{
+  "id": "my-plugin",
+  "name": "我的插件",
+  "version": "1.0.0",
+  "description": "插件做什么",
+  "author": "你的名字",
+  "main": "index.js",
+  "minAppVersion": "1.6.0",
+  "permissions": ["video", "toast"],
+  "settings": [
+    {
+      "key": "enabled",
+      "label": "启用",
+      "type": "boolean",
+      "default": true
+    }
+  ]
+}`}</pre>
+
+          <div className={styles.docTitle}>可用的权限（permissions）</div>
+          <ul className={styles.docList}>
+            <li>
+              <code>video</code> — 读取当前视频信息（标题、bvid、分P）
+            </li>
+            <li>
+              <code>player</code> — 控制播放（跳转、倍速、播放/暂停）
+            </li>
+            <li>
+              <code>danmaku</code> — 读取弹幕列表
+            </li>
+            <li>
+              <code>storage</code> — 插件私有本地存储
+            </li>
+            <li>
+              <code>toast</code> — 显示提示消息
+            </li>
+          </ul>
+
+          <div className={styles.docTitle}>宿主 API（index.js 里可直接用）</div>
+          <pre className={styles.docCode}>{`// 插件入口是全局函数 biliPlugin(api)
+function biliPlugin(api) {
+  api.log('插件已加载')
+
+  // 读设置
+  const rate = api.getSetting('globalRate')
+
+  // 当前视频
+  const v = api.getVideo()
+  if (v) api.log('正在看 ' + v.bvid)
+
+  // 播放控制
+  api.seekTo(120)        // 跳到 120 秒
+  api.getCurrentTime()   // 当前播放位置
+
+  // 弹幕
+  const dm = api.getDanmaku()
+
+  // 提示
+  api.toast('来自插件的提示')
+
+  // 事件
+  api.onTimeUpdate((t) => { /* t 是秒 */ })
+  api.onVideoChange((v) => { /* 切视频时触发 */ })
+}`}</pre>
+
+          <p className={styles.docHint}>
+            写完插件后，把仓库地址填进「添加仓库」即可安装。也可以直接放进客户端的
+            plugins 目录，重启应用生效。
+          </p>
+        </div>
+      )}
 
       {showAdd && (
         <div className={styles.addRow}>

@@ -213,6 +213,11 @@ export function SettingsPage(): JSX.Element {
             max={1}
             step={0.05}
             value={settings.defaultVolume ?? 0.8}
+            style={
+              {
+                '--fill': `${Math.round((settings.defaultVolume ?? 0.8) * 100)}%`
+              } as React.CSSProperties
+            }
             onChange={(e) => void updateSettings({ defaultVolume: Number(e.target.value) })}
           />
           <span className={styles.rangeVal}>
@@ -304,6 +309,13 @@ export function SettingsPage(): JSX.Element {
             max={1}
             step={0.05}
             value={settings.danmakuOpacity}
+            style={
+              {
+                /* 注意这里要把 0.2~1 映射到 0~100%，
+                 * 否则滑块在最小位置时轨道已经填了 20% */
+                '--fill': `${Math.round(((settings.danmakuOpacity - 0.2) / 0.8) * 100)}%`
+              } as React.CSSProperties
+            }
             onChange={(e) => void updateSettings({ danmakuOpacity: Number(e.target.value) })}
           />
           <span className={styles.rangeVal}>{Math.round(settings.danmakuOpacity * 100)}%</span>

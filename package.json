@@ -1,6 +1,6 @@
 {
   "name": "bili-desktop",
-  "version": "1.6.2",
+  "version": "1.6.3",
   "packageManager": "pnpm@9.15.4",
   "description": "第三方哔哩哔哩桌面客户端 · Electron + React + TypeScript",
   "main": "out/main/index.js",

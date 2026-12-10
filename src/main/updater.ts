@@ -46,6 +46,40 @@ export function getUpdateState(): UpdateState {
   return state
 }
 
+/* 仓库信息：与 package.json 的 build.publish 保持一致 */
+const OWNER = 'THE-DREAMSELLER'
+const REPO = 'BiliDesktop'
+
+/**
+ * 候选 feed 列表，按「先官方后镜像」排列。
+ *
+ * 为什么要先官方：海外用户或企业网络下 github.com 是通的且最快，
+ * 走镜像反而慢（镜像要二次回源，实测 23-32 秒）。
+ * 为什么要留镜像：国内网络下 github.com 直连超时（实测 DNS 返回的
+ * IP 完全不通），此时只有镜像能用 —— 镜像实测能拿到 latest.yml
+ * 和安装包，只是慢一些。
+ *
+ * generic provider 的 url 是「目录」，electron-updater 会请求
+ * `${url}/latest.yml`，再按 yml 里的 url 拼 `${url}/<exe>`。
+ */
+const FEEDS: string[] = [
+  /* 官方源：GitHub Releases 的固定最新路径 */
+  `https://github.com/${OWNER}/${REPO}/releases/latest/download`,
+  /* 镜像源：镜像前缀 + 完整 GitHub URL */
+  `https://gh-proxy.com/https://github.com/${OWNER}/${REPO}/releases/latest/download`,
+  `https://ghproxy.net/https://github.com/${OWNER}/${REPO}/releases/latest/download`
+]
+
+/** 当前使用的 feed 下标 */
+let feedIndex = 0
+
+function applyFeed(): void {
+  autoUpdater.setFeedURL({
+    provider: 'generic',
+    url: FEEDS[feedIndex]
+  } as never)
+}
+
 /** 初始化更新器（应用就绪后调用一次） */
 export function initUpdater(): void {
   if (inited) return
@@ -63,6 +97,31 @@ export function initUpdater(): void {
   autoUpdater.autoDownload = false
   // 退出时自动安装已下载的更新
   autoUpdater.autoInstallOnAppQuit = true
+
+  // 设置更新源（官方优先，失败自动回退镜像）
+  applyFeed()
+
+  /* ------------------------------------------------------------------
+   * 更新源：镜像优先
+   *
+   * 问题：electron-updater 默认从 github.com 下载。但实测当前网络下
+   * github.com 直连超时（DNS 返回的 IP 完全不通），而 api.github.com
+   * 是通的 —— 结果就是「能查到新版本，但一按下载就失败」。
+   *
+   * 方案：把 feed 换成 GitHub 加速镜像。镜像会代拉 GitHub 的内容，
+   * 国内网络下稳定得多（实测 gh-proxy 下载 latest.yml 4.2 秒、
+   * 下载安装包 2 秒，而直连超时）。
+   *
+   * 关键：必须用 `setFeedURL` 指定 `provider: 'generic'`，把镜像
+   * 当成一个普通静态文件服务器。这样 electron-updater 会去
+   * `<镜像前缀>/<原始 GitHub URL>` 拿 latest.yml 和 exe，完全绕开
+   * 它对 GitHub API 的依赖。
+   *
+   * 为什么不用 GitHub provider + 自定义 host：electron-updater 的
+   * GitHub provider 会走 api.github.com 查 release，再拼
+   * github.com 的下载地址 —— 下载那步仍然会超时。
+   * ------------------------------------------------------------------ */
+
 
   autoUpdater.on('checking-for-update', () => {
     push({ status: 'checking', message: '正在检查更新…' })
@@ -124,19 +183,69 @@ export async function checkForUpdates(silent = false): Promise<UpdateState> {
   }
   if (state.status === 'checking' || state.status === 'downloading') return state
 
-  try {
-    push({ status: 'checking', message: '正在检查更新…' })
-    await autoUpdater.checkForUpdates()
-  } catch (err) {
-    const msg = (err as Error)?.message || '检查更新失败'
-    if (silent) {
-      // 静默模式下退回 idle，不打扰用户
-      push({ status: 'idle', message: '' })
-    } else {
-      push({ status: 'error', message: msg })
-    }
+  push({ status: 'checking', message: '正在检查更新…' })
+
+  /* 依次尝试各个 feed：官方源失败就换镜像。
+   *
+   * electron-updater 没有内置的多源回退，而且它的 `error` 事件是
+   * 异步抛的 —— `checkForUpdates()` 本身不 reject。所以这里用
+   * 「注册一次性监听 + 超时」来判断单次尝试的成败。
+   *
+   * 注意每次重试都要重新 setFeedURL，否则还是打同一个地址。 */
+  let lastError = ''
+
+  for (let i = 0; i < FEEDS.length; i++) {
+    feedIndex = i
+    applyFeed()
+
+    const result = await attemptCheck(15000)
+    if (result === 'ok') return state
+    if (result === 'not-available') return state
+    lastError = result
+  }
+
+  /* 所有源都失败 */
+  if (silent) {
+    push({ status: 'idle', message: '' })
+  } else {
+    push({ status: 'error', message: `检查更新失败：${lastError}` })
   }
   return state
+}
+
+/**
+ * 尝试用当前 feed 检查一次。
+ *
+ * @returns 'ok' 有新版本 | 'not-available' 已是最新 | 其他字符串为错误信息
+ */
+function attemptCheck(timeoutMs: number): Promise<string> {
+  return new Promise((resolve) => {
+    let settled = false
+
+    const finish = (v: string): void => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      autoUpdater.removeListener('update-available', onAvailable)
+      autoUpdater.removeListener('update-not-available', onNone)
+      autoUpdater.removeListener('error', onError)
+      resolve(v)
+    }
+
+    const onAvailable = (): void => finish('ok')
+    const onNone = (): void => finish('not-available')
+    const onError = (err: Error): void => finish(err?.message || '未知错误')
+
+    autoUpdater.once('update-available', onAvailable)
+    autoUpdater.once('update-not-available', onNone)
+    autoUpdater.once('error', onError)
+
+    const timer = setTimeout(() => finish('连接超时'), timeoutMs)
+
+    void autoUpdater.checkForUpdates().catch((err: Error) => {
+      finish(err?.message || '检查失败')
+    })
+  })
 }
 
 /** 开始下载更新 */

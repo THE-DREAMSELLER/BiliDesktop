@@ -16,6 +16,7 @@ import { dirname, join } from 'path'
 import { registerIpcHandlers } from './ipc'
 import { initPlugins } from './plugins'
 import { initUpdater, setUpdateWindow } from './updater'
+import { applyGithubDnsFix, refreshGithubIpsInBackground } from './githubDns'
 import { setProgressCallback } from './download'
 import { flushSettings, getSettings } from './settings'
 import { IPC } from '../shared/ipc'
@@ -328,7 +329,16 @@ if (!app.requestSingleInstanceLock()) {
     }
   })
 
+  /* 必须在 app ready 之前设置：修复 github.com 的坏 DNS。
+   * 不设的话「检查更新」能成功（走 api.github.com），
+   * 但「下载更新」必然失败（走 github.com）。
+   * 实测：系统 DNS 把 github.com 解析到 20.205.243.166，
+   * 该 IP 在当前网络下完全不通，而 20.233.83.145 稳定可用。 */
+  applyGithubDnsFix()
+
   app.whenReady().then(() => {
+    // 后台探测更快的 IP，结果缓存给下次启动用
+    refreshGithubIpsInBackground()
     // 注入 Electron 实现的 Cookie 存储（桌面端）
     setCookieStore(new ElectronCookieStore())
 

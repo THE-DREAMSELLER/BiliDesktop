@@ -410,3 +410,108 @@
   border-color: var(--pink);
   outline: none;
 }
+
+/* ============================================================
+ * 滑块（默认音量 / 弹幕不透明度）
+ *
+ * 踩过的坑：`.range` 这个 class 在 TSX 里一直在用，但 CSS 里
+ * 从来没定义过 —— 所以显示的是浏览器原生滑块，浅灰轨道 + 蓝色
+ * 圆点，和整个粉色主题完全脱节。
+ *
+ * 这里手写一套：粉色渐变轨道 + 白色圆钮 + 悬停放大。
+ * 注意 `input[type=range]` 的 `appearance: none` 必须写在
+ * 元素本身，伪元素 `::-webkit-slider-thumb` 才能生效。
+ * ============================================================ */
+
+.range {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1;
+  min-width: 120px;
+  max-width: 260px;
+  height: 20px;
+  background: transparent;
+  cursor: pointer;
+  margin: 0 10px;
+  /* 用 CSS 变量把「已填充比例」传进来，轨道背景靠它画渐变 */
+  --fill: 50%;
+}
+
+/* ---------- 轨道 ---------- */
+.range::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  /* 左侧粉色（已填充），右侧浅灰（未填充）。
+     用 hard stop 而不是渐变过渡，边界更干净。 */
+  background: linear-gradient(
+    90deg,
+    #fb7299 0%,
+    #ff9ec4 var(--fill),
+    var(--border) var(--fill),
+    var(--border) 100%
+  );
+}
+
+.range::-moz-range-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+.range::-moz-range-progress {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #fb7299, #ff9ec4);
+}
+
+/* ---------- 圆钮 ---------- */
+.range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  margin-top: -4.5px; /* (轨道高 6 - 钮高 15) / 2，垂直居中 */
+  border-radius: 50%;
+  background: #fff;
+  border: 2.5px solid #fb7299;
+  box-shadow: 0 1px 4px rgba(251, 114, 153, 0.35);
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.range::-moz-range-thumb {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2.5px solid #fb7299;
+  box-shadow: 0 1px 4px rgba(251, 114, 153, 0.35);
+}
+
+.range:hover::-webkit-slider-thumb {
+  transform: scale(1.14);
+  box-shadow: 0 2px 8px rgba(251, 114, 153, 0.5);
+}
+
+.range:active::-webkit-slider-thumb {
+  transform: scale(1.05);
+  box-shadow: 0 1px 5px rgba(251, 114, 153, 0.55);
+}
+
+.range:focus-visible {
+  outline: none;
+}
+
+.range:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px rgba(251, 114, 153, 0.22);
+}
+
+/* ---------- 右侧百分比 ---------- */
+.rangeVal {
+  min-width: 42px;
+  text-align: right;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--pink);
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}

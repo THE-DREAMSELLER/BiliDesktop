@@ -90,12 +90,6 @@ const BUILTIN_REPOS: MarketRepo[] = [
     name: '离线内置插件',
     description: '打包在客户端里的插件，断网也能安装',
     builtin: true
-  },
-  {
-    repo: 'SocialSisterYi/bilibili-API-collect',
-    name: 'B站 API 文档（开发参考）',
-    description: '写插件时可查的接口文档，本身不含可安装的插件',
-    builtin: true
   }
 ]
 

@@ -317,3 +317,105 @@
   cursor: not-allowed;
   box-shadow: none;
 }
+
+/* ============================================================
+ * 插件开发文档（离线内置）
+ *
+ * 原来这里放的是一个指向 GitHub 的「B站 API 文档」仓库，
+ * 但那是文档仓库不是插件仓库，没有 plugins/index.json，
+ * 点进去必然加载失败。改成内置文档：内容直接写在组件里，
+ * 不依赖网络，也不会 404。
+ * ============================================================ */
+
+.docBtnOn {
+  border-color: var(--pink);
+  color: var(--pink);
+  background: var(--pink-soft);
+}
+
+.docBox {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  background: var(--bg-hover);
+  border: 1px solid var(--border);
+  animation: docFadeIn 0.22s ease;
+  max-height: 460px;
+  overflow-y: auto;
+}
+
+@keyframes docFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.docTitle {
+  margin: 14px 0 7px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.docTitle:first-child {
+  margin-top: 0;
+}
+
+.docText {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--text-2);
+}
+
+.docCode {
+  margin: 0 0 4px;
+  padding: 10px 12px;
+  border-radius: 7px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--text-2);
+  font-family: 'Cascadia Code', 'Consolas', monospace;
+  white-space: pre;
+  overflow-x: auto;
+}
+
+.docList {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 12.5px;
+  line-height: 1.85;
+  color: var(--text-2);
+}
+
+.docList code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-card);
+  color: var(--pink);
+  font-size: 11.5px;
+  font-family: 'Cascadia Code', 'Consolas', monospace;
+}
+
+.docText code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-card);
+  color: var(--pink);
+  font-size: 11.5px;
+  font-family: 'Cascadia Code', 'Consolas', monospace;
+}
+
+.docHint {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 1.65;
+  color: var(--text-3);
+}
