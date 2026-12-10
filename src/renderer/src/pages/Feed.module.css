@@ -424,25 +424,35 @@
   gap: 4px;
   padding: 7px 14px;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  color: #eee;
+  /* 跟随主题的浅色按钮。
+   *
+   * 原来这里是 `rgba(0, 0, 0, 0.55)` + 白色描边 + `#eee` 文字 ——
+   * 那套配色是「浮在视频画面上的深色玻璃」用的，但这批按钮实际渲染在
+   * 底部的白色信息条（.infoBar，背景 var(--bg-elevated)）上。
+   * 深色玻璃压在白底上就是一块块灰蒙蒙的方块，和整个浅色界面脱节。
+   *
+   * 改成和设置页/视频页一致的做法：浅灰底 + 主题边框 + 次要文字色。
+   * 选中态仍用粉色，保持主色调统一。 */
+  background: var(--bg-hover);
+  border: 1px solid var(--border);
+  color: var(--text-2);
   font-size: 12.5px;
   white-space: nowrap;
-  transition: color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease-standard), background-color
+    var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
 }
 
 .topBtn:hover {
-  background: rgba(251, 114, 153, 0.75);
-  border-color: transparent;
-  color: #fff;
+  background: var(--pink-soft);
+  border-color: var(--pink);
+  color: var(--pink);
 }
 
 .topBtnOn {
-  background: rgba(251, 114, 153, 0.85);
-  border-color: transparent;
-  color: #fff;
+  background: var(--pink-soft);
+  border-color: rgba(251, 114, 153, 0.45);
+  color: var(--pink);
   font-weight: 600;
 }
 
