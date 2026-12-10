@@ -15,6 +15,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Hls from 'hls.js'
 import { DanmakuEngine } from '../lib/danmaku'
 import type { LivePlayInfo } from '../../../shared/types'
+import { LiveSubtitle } from './LiveSubtitle'
+import type { LiveSubtitleCue } from '../../../shared/types'
 import styles from './LivePlayer.module.css'
 
 export interface LivePlayerHandle {
@@ -37,6 +39,26 @@ interface Props {
   /** 切换画质 */
   onQualityChange?: (qn: number) => void
   qualitySwitching?: boolean
+  /** 刷新直播流（重新拉地址 + 重新建连） */
+  onRefresh?: () => void
+
+  /* ---------- 弹幕设置（由父组件持有，和设置页共享） ---------- */
+  /** 显示区域：屏高比例 0.25~1 */
+  danmakuArea?: number
+  danmakuFontScale?: number
+  danmakuOpacity?: number
+  onDanmakuEnabledChange?: (on: boolean) => void
+  onDanmakuAreaChange?: (area: number) => void
+  onDanmakuFontScaleChange?: (scale: number) => void
+  onDanmakuOpacityChange?: (opacity: number) => void
+
+  /* ---------- AI 字幕 ---------- */
+  /** 字幕内容（空数组 = 无字幕） */
+  subtitleCues?: LiveSubtitleCue[]
+  /** 字幕是否显示 */
+  subtitleVisible?: boolean
+  /** 切换字幕显示 */
+  onSubtitleToggle?: () => void
 }
 
 export function LivePlayer({
@@ -47,7 +69,18 @@ export function LivePlayer({
   onReady,
   onRetry,
   onQualityChange,
-  qualitySwitching
+  qualitySwitching,
+  onRefresh,
+  danmakuArea = 0.6,
+  danmakuFontScale = 1,
+  danmakuOpacity = 0.85,
+  onDanmakuEnabledChange,
+  onDanmakuAreaChange,
+  onDanmakuFontScaleChange,
+  onDanmakuOpacityChange,
+  subtitleCues = [],
+  subtitleVisible = false,
+  onSubtitleToggle
 }: Props): JSX.Element {
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -61,7 +94,11 @@ export function LivePlayer({
   const [fullscreen, setFullscreen] = useState(false)
   const [showControls, setShowControls] = useState(true)
   const [showQuality, setShowQuality] = useState(false)
+  const [showDanmakuMenu, setShowDanmakuMenu] = useState(false)
   const [waiting, setWaiting] = useState(false)
+
+  /** 弹幕开关的即时值：设置项是受控的，但开关点击要立刻反馈 */
+  const danmakuOn = danmakuEnabled
 
   const hideTimerRef = useRef<number | null>(null)
   const volumeRef = useRef(0.8)
@@ -115,6 +152,34 @@ export function LivePlayer({
     }
     return () => engine.stop()
   }, [danmakuEnabled])
+
+  /* ---------- 弹幕显示参数实时生效 ----------
+   *
+   * 用户拖滑块时不该等下一次渲染才看到效果，也不该重建引擎
+   * （重建会丢掉画面上正在飞的弹幕）。直接改引擎字段。 */
+  useEffect(() => {
+    const engine = engineRef.current
+    if (!engine) return
+    engine.fontSizeScale = danmakuFontScale
+    /* 字号变了，已在飞的弹幕宽度会变，清掉重排避免文字重叠 */
+    engine.clear()
+  }, [danmakuFontScale])
+
+  useEffect(() => {
+    const engine = engineRef.current
+    if (!engine) return
+    engine.opacity = danmakuOpacity
+  }, [danmakuOpacity])
+
+  useEffect(() => {
+    const engine = engineRef.current
+    if (!engine) return
+    /* 显示区域直接用屏高比例（0.25~1）。
+     * 全屏模式（>0.9）留一点底部余量，避免贴到控制栏。 */
+    engine.displayArea = danmakuArea
+    /* 改了显示区域要重排已有弹幕的轨道，否则旧弹幕还按老区域飞 */
+    engine.resize()
+  }, [danmakuArea])
 
   /* 向父组件暴露推弹幕的能力 */
   useEffect(() => {
@@ -255,6 +320,11 @@ export function LivePlayer({
       {/* 弹幕画布：叠在视频上方，pointer-events: none 不挡点击 */}
       <canvas ref={canvasRef} className={styles.danmakuCanvas} />
 
+      {/* AI 字幕层：底部居中，独立于弹幕画布 */}
+      {subtitleCues.length > 0 && (
+        <LiveSubtitle cues={subtitleCues} currentTime={null} visible={subtitleVisible} />
+      )}
+
       {/* 加载 / 错误遮罩 */}
       {(loading || qualitySwitching) && (
         <div className={styles.overlay}>
@@ -292,6 +362,30 @@ export function LivePlayer({
               <path d="M8 5v14l11-7z" />
             </svg>
           )}
+        </button>
+
+        {/* 刷新直播流。
+         * 直播卡住时（画面停住、缓冲转圈不停）最有效的处理就是重新拉流。
+         * 放在暂停按钮旁边，符合用户「卡了就刷新」的直觉。 */}
+        <button
+          className={styles.iconBtn}
+          onClick={() => onRefresh?.()}
+          title="刷新直播流"
+          aria-label="刷新直播流"
+        >
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+            <path d="M21 3v6h-6" />
+          </svg>
         </button>
 
         <div className={styles.liveTag}>
@@ -363,6 +457,97 @@ export function LivePlayer({
               </div>
             )}
           </div>
+        )}
+
+        {/* ---------- 弹幕设置 ----------
+         * 直播间最常用的几个调节项放这里：开关、显示区域、字体大小、透明度。
+         * 之前只能去设置页改，看直播时想临时关掉弹幕很不方便。 */}
+        <div className={styles.qualityBox}>
+          <button
+            className={styles.textBtn}
+            onClick={() => setShowDanmakuMenu((v) => !v)}
+            onMouseEnter={() => bumpControls()}
+            title="弹幕设置"
+          >
+            弹幕
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M7 10l5 5 5-5z" />
+            </svg>
+          </button>
+          {showDanmakuMenu && (
+            <div className={styles.danmakuMenu} onMouseLeave={() => bumpControls()}>
+              <div className={styles.dmRow}>
+                <span className={styles.dmLabel}>显示弹幕</span>
+                <button
+                  className={`${styles.dmSwitch} ${danmakuOn ? styles.dmSwitchOn : ''}`}
+                  onClick={() => onDanmakuEnabledChange?.(!danmakuOn)}
+                  role="switch"
+                  aria-checked={danmakuOn}
+                >
+                  <span className={styles.dmSwitchDot} />
+                </button>
+              </div>
+
+              <div className={styles.dmRow}>
+                <span className={styles.dmLabel}>显示区域</span>
+                <div className={styles.dmSeg}>
+                  {([
+                    [0.3, '顶部'],
+                    [0.6, '半屏'],
+                    [0.95, '全屏']
+                  ] as const).map(([v, label]) => (
+                    <button
+                      key={v}
+                      className={`${styles.dmSegBtn} ${Math.abs(danmakuArea - v) < 0.05 ? styles.dmSegBtnOn : ''}`}
+                      onClick={() => onDanmakuAreaChange?.(v)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className={styles.dmRow}>
+                <span className={styles.dmLabel}>字体大小</span>
+                <input
+                  className={styles.dmRange}
+                  type="range"
+                  min={0.7}
+                  max={1.6}
+                  step={0.1}
+                  value={danmakuFontScale}
+                  onChange={(e) => onDanmakuFontScaleChange?.(Number(e.target.value))}
+                />
+                <span className={styles.dmValue}>{danmakuFontScale.toFixed(1)}x</span>
+              </div>
+
+              <div className={styles.dmRow}>
+                <span className={styles.dmLabel}>不透明度</span>
+                <input
+                  className={styles.dmRange}
+                  type="range"
+                  min={0.2}
+                  max={1}
+                  step={0.05}
+                  value={danmakuOpacity}
+                  onChange={(e) => onDanmakuOpacityChange?.(Number(e.target.value))}
+                />
+                <span className={styles.dmValue}>{Math.round(danmakuOpacity * 100)}%</span>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* ---------- AI 字幕开关 ----------
+         * 只在「确实有字幕」时显示按钮，避免给用户一个点了没反应的入口。 */}
+        {subtitleCues.length > 0 && (
+          <button
+            className={`${styles.textBtn} ${subtitleVisible ? styles.textBtnOn : ''}`}
+            onClick={() => onSubtitleToggle?.()}
+            title={subtitleVisible ? '关闭字幕' : '开启字幕'}
+          >
+            CC
+          </button>
         )}
 
         <button className={styles.iconBtn} onClick={() => void toggleFullscreen()} title="全屏">

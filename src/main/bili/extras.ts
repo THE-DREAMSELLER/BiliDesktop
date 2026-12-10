@@ -1109,3 +1109,49 @@ export async function likeDynamic(params: { dynamicId: string; like: boolean }):
     throw err
   }
 }
+
+/* ============================================================
+ * 直播弹幕发送
+ * ============================================================ */
+
+/**
+ * 在直播间发送弹幕。
+ *
+ * 接口：POST /msg/send（B 站直播弹幕发送接口）
+ * 需要登录 + csrf。之前客户端里这个输入框是写死 disabled 的，
+ * 提示「暂未开放」——用户反馈不能发弹幕。
+ *
+ * @param roomId 直播间号
+ * @param text   弹幕内容
+ * @param color  颜色（十进制 RGB，默认白色）
+ */
+export async function sendLiveDanmaku(
+  roomId: number,
+  text: string,
+  color = 16777215
+): Promise<void> {
+  const csrf = await getCsrfToken()
+  const trimmed = text.trim()
+  if (!trimmed) throw new BiliApiError(-400, '弹幕内容不能为空')
+  // B 站直播弹幕限制 20 字
+  if (trimmed.length > 20) throw new BiliApiError(-400, '弹幕最多 20 个字')
+
+  await request(
+    '/msg/send',
+    {},
+    {
+      method: 'POST',
+      body: {
+        msg: trimmed,
+        color,
+        // 1 = 普通弹幕
+        mode: 1,
+        fontsize: 25,
+        rnd: Math.floor(Date.now() / 1000),
+        roomid: roomId,
+        csrf,
+        csrf_token: csrf
+      }
+    }
+  )
+}

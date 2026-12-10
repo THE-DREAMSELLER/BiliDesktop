@@ -10,6 +10,7 @@ import { loadEnabledPlugins } from './lib/pluginRuntime'
 import { useToast, ToastProvider } from './components/Toast'
 import { Layout } from './components/Layout'
 import { CloseConfirm } from './components/CloseConfirm'
+import { UpdateToast } from './components/UpdateToast'
 import { Spinner } from './components/ui'
 // 首屏页面保持静态导入；其余见下方 lazy() 声明
 import { HomePage } from './pages/Home'
@@ -321,6 +322,8 @@ function AppInner(): JSX.Element {
         </Suspense>
         {/* 全局关闭确认弹窗 */}
         <CloseConfirm />
+        {/* 自动更新提示（右下角浮层） */}
+        <UpdateToast />
       </HashRouter>
     </AppContext.Provider>
   )

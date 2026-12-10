@@ -1,0 +1,148 @@
+/* ========== 本模块用到的关键帧 ==========
+ * 必须定义在模块文件内：CSS Modules 会把 animation-name 也哈希，
+ * global.css 里的 @keyframes 名字匹配不上，动画不会执行。
+ */
+@keyframes slideUp {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 更新提示：右下角浮层，不打断用户 */
+.toast {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 3000;
+  width: 320px;
+  border-radius: 14px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+  animation: slideUp 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 13px 14px 11px;
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 10px;
+  background: linear-gradient(140deg, #ffb3c9, #fb7299);
+  font-size: 17px;
+  box-shadow: 0 5px 14px rgba(251, 114, 153, 0.34);
+}
+
+.headText {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.headText b {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.headText span {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.closeBtn {
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--text-3);
+  font-size: 12px;
+  transition: all 0.15s ease;
+}
+
+.closeBtn:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+/* 下载进度条 */
+.progressTrack {
+  height: 3px;
+  background: var(--bg-hover);
+  overflow: hidden;
+}
+
+.progressBar {
+  height: 100%;
+  background: linear-gradient(90deg, #ff9ec4, #fb7299);
+  transition: width 0.3s ease;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px 13px;
+}
+
+.primary {
+  flex: 1;
+  padding: 8px 0;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #ff9ec4, #fb7299);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: filter 0.15s ease;
+  box-shadow: 0 4px 12px rgba(251, 114, 153, 0.3);
+}
+
+.primary:hover:not(:disabled) {
+  filter: brightness(1.07);
+}
+
+.primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.secondary {
+  flex-shrink: 0;
+  padding: 8px 15px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 12.5px;
+  transition: all 0.15s ease;
+}
+
+.secondary:hover {
+  border-color: var(--pink);
+  color: var(--pink);
+}
+
+.hint {
+  font-size: 11.5px;
+  color: var(--text-3);
+}

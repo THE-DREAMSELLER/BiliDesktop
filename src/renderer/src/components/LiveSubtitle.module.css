@@ -1,0 +1,44 @@
+/* ========== 本模块用到的关键帧 ==========
+ * 必须定义在模块文件内：CSS Modules 会把 animation-name 也哈希，
+ * global.css 里的 @keyframes 名字匹配不上，动画不会执行。
+ */
+@keyframes subtitleIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 直播字幕层：底部居中，叠在画面上 */
+.layer {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 64px;
+  display: flex;
+  justify-content: center;
+  padding: 0 8%;
+  pointer-events: none;
+  z-index: 12;
+}
+
+.text {
+  max-width: 100%;
+  padding: 6px 14px;
+  border-radius: 8px;
+  /* 半透明黑底 + 白字，和 B 站网页端字幕风格一致，
+   * 任何画面下都能看清 */
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+  font-weight: 500;
+  line-height: 1.5;
+  text-align: center;
+  word-break: break-word;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7);
+  backdrop-filter: blur(2px);
+  animation: subtitleIn 0.16s ease;
+}

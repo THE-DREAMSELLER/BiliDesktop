@@ -703,3 +703,67 @@ export interface FollowState {
   attribute: number
   follower?: number
 }
+
+/* ============================================================
+ * 自动更新
+ * ============================================================ */
+
+/** 更新状态机 */
+export type UpdateStatus =
+  | 'idle' // 无更新 / 未知
+  | 'checking' // 检查中
+  | 'available' // 有新版本，等待用户确认下载
+  | 'downloading' // 下载中
+  | 'downloaded' // 下载完成，等待重启安装
+  | 'error' // 出错
+  | 'unsupported' // 开发模式 / 不支持更新的平台
+
+export interface UpdateState {
+  status: UpdateStatus
+  /** 当前版本 */
+  currentVersion: string
+  /** 新版本号（status 为 available/downloading/downloaded 时有值） */
+  version?: string
+  /** 下载进度百分比 0~100 */
+  percent?: number
+  /** 已下载字节数 */
+  transferred?: number
+  /** 总字节数 */
+  total?: number
+  /** 下载速度（字节/秒） */
+  bytesPerSecond?: number
+  /** 更新说明（Release Notes，可能是 markdown） */
+  releaseNotes?: string
+  /** 给用户看的一句话提示 */
+  message?: string
+}
+/** 直播观看历史条目（本地记录，与视频历史合并展示） */
+export interface LiveHistoryItem {
+  roomId: number
+  uid: number
+  uname: string
+  face: string
+  title: string
+  cover: string
+  areaName: string
+  /** 最后观看时间（秒级时间戳） */
+  viewAt: number
+}
+/** 直播 AI 字幕：一条字幕 */
+export interface LiveSubtitleCue {
+  from: number
+  to: number
+  text: string
+  translated?: boolean
+}
+
+/** 直播 AI 字幕：获取结果 */
+export interface LiveSubtitleResult {
+  /** 官方是否提供该房间的字幕 */
+  supported: boolean
+  lang?: string
+  langDoc?: string
+  cues: LiveSubtitleCue[]
+  /** 不支持时的原因（给用户看） */
+  reason?: string
+}

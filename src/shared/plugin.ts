@@ -124,3 +124,32 @@ export interface PluginHostApi {
   /** 日志（写到主进程日志文件） */
   log: (...args: unknown[]) => void
 }
+
+/* ============================================================
+ * 插件市场
+ * ============================================================ */
+
+/** 市场里的一条插件信息 */
+export interface MarketPlugin {
+  id: string
+  name: string
+  version: string
+  description: string
+  author?: string
+  /** 插件目录在仓库内的相对路径，默认 plugins/<id> */
+  dir?: string
+  permissions?: string[]
+  tags?: string[]
+  /** 仓库标识（owner/repo） */
+  repo?: string
+  installed?: boolean
+  installedVersion?: string
+}
+
+/** 一个插件仓库 */
+export interface MarketRepo {
+  repo: string
+  name: string
+  description?: string
+  builtin?: boolean
+}

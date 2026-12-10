@@ -10,7 +10,18 @@ import * as extras from './bili/extras'
 import * as user from './bili/user'
 import * as message from './bili/message'
 import * as live from './bili/live'
+import * as charge from './bili/charge'
+import { checkForUpdates, downloadUpdate, getUpdateState, quitAndInstall } from './updater'
+import { addLiveHistory, clearLiveHistory, getLiveHistory } from './liveHistory'
+import {
+  addRepo,
+  fetchRepoPlugins,
+  installPluginFromRepo,
+  listRepos,
+  removeRepo
+} from './pluginMarket'
 import { fetchEmotes } from './bili/emotes'
+import { fetchLiveSubtitle } from './bili/liveSubtitle'
 import { getOrCreateDanmuClient, closeDanmuClient, closeAllDanmuClients } from './bili/liveDanmu'
 import { BiliApiError, getCookieHeader } from './bili/http'
 import { cancelDownload, startDownload, refreshTaskFiles, removeTask, clearFinishedTasks } from './download'
@@ -141,6 +152,19 @@ export function registerIpcHandlers(getWindow: WindowGetter): void {
   ipcMain.handle(IPC.VIDEO_RELATED, (_e, bvid: string) =>
     safe(() => content.fetchRelatedVideos(bvid))
   )
+  /* ---------- 充电 ---------- */
+  ipcMain.handle(IPC.CHARGE_BALANCE, () => safe(() => charge.getBcoinBalance()))
+  ipcMain.handle(IPC.CHARGE_PAY, (_e, p: { upMid: number; bpNum: number; aid?: number }) =>
+    safe(() => charge.chargeWithBcoin(p.upMid, p.bpNum, p.aid))
+  )
+  ipcMain.handle(IPC.CHARGE_RELATION, (_e, upMid: number) =>
+    safe(() => charge.getChargeRelation(upMid))
+  )
+  /* ---------- 自动更新 ---------- */
+  ipcMain.handle(IPC.UPDATE_CHECK, () => safe(() => checkForUpdates(false)))
+  ipcMain.handle(IPC.UPDATE_DOWNLOAD, () => safe(() => downloadUpdate()))
+  ipcMain.handle(IPC.UPDATE_INSTALL, () => safe(async () => quitAndInstall()))
+  ipcMain.handle(IPC.UPDATE_STATE, () => safe(async () => getUpdateState()))
   ipcMain.handle(IPC.VIDEO_SHOT, (_e, p: { bvid: string; cid: number }) =>
     safe(() => content.fetchVideoShot(p))
   )
@@ -406,8 +430,30 @@ export function registerIpcHandlers(getWindow: WindowGetter): void {
   ipcMain.handle(IPC.LIVE_EMOTES, (_e, roomId?: number) =>
     safe(() => fetchEmotes(roomId ?? 0))
   )
+  ipcMain.handle(
+    IPC.LIVE_SEND_DANMAKU,
+    (_e, p: { roomId: number; text: string; color?: number }) =>
+      safe(() => extras.sendLiveDanmaku(p.roomId, p.text, p.color))
+  )
+  /* ---------- 直播观看历史 ---------- */
+  ipcMain.handle(IPC.LIVE_HISTORY_ADD, (_e, item: Parameters<typeof addLiveHistory>[0]) =>
+    safe(async () => addLiveHistory(item))
+  )
+  ipcMain.handle(IPC.LIVE_HISTORY_LIST, () => safe(async () => getLiveHistory()))
+  ipcMain.handle(IPC.LIVE_HISTORY_CLEAR, () => safe(async () => clearLiveHistory()))
+  ipcMain.handle(IPC.LIVE_SUBTITLE, (_e, roomId: number) =>
+    safe(() => fetchLiveSubtitle(roomId))
+  )
 
   ipcMain.handle(IPC.PLUGIN_LIST, () => safe(async () => scanPlugins()))
+  /* ---------- 插件市场 ---------- */
+  ipcMain.handle(IPC.MARKET_REPOS, () => safe(async () => listRepos()))
+  ipcMain.handle(IPC.MARKET_ADD_REPO, (_e, input: string) => safe(async () => addRepo(input)))
+  ipcMain.handle(IPC.MARKET_REMOVE_REPO, (_e, repo: string) => safe(async () => removeRepo(repo)))
+  ipcMain.handle(IPC.MARKET_FETCH, (_e, repo: string) => safe(() => fetchRepoPlugins(repo)))
+  ipcMain.handle(IPC.MARKET_INSTALL, (_e, p: { repo: string; id: string }) =>
+    safe(() => installPluginFromRepo(p.repo, p.id))
+  )
 
   ipcMain.handle(IPC.PLUGIN_SET_ENABLED, (_e, p: { id: string; enabled: boolean }) =>
     safe(async () => setPluginEnabled(p.id, p.enabled))

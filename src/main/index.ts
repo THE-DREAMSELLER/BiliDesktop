@@ -15,6 +15,7 @@ import {
 import { dirname, join } from 'path'
 import { registerIpcHandlers } from './ipc'
 import { initPlugins } from './plugins'
+import { initUpdater, setUpdateWindow } from './updater'
 import { setProgressCallback } from './download'
 import { flushSettings, getSettings } from './settings'
 import { IPC } from '../shared/ipc'
@@ -377,6 +378,10 @@ if (!app.requestSingleInstanceLock()) {
   registerIpcHandlers(() => mainWindow)
     createWindow()
     createTray()
+    /* 自动更新：延迟检查，不阻塞启动。
+     * 需要主窗口就绪后才有地方推送状态，所以放在 createWindow 之后。 */
+    setUpdateWindow(mainWindow)
+    initUpdater()
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow()

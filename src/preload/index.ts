@@ -37,9 +37,12 @@ import type {
   LivePlayInfo,
   LiveDanmuMsg,
   LiveRoomStats,
-  EmoteMap
+  EmoteMap,
+  UpdateState,
+  LiveHistoryItem,
+  LiveSubtitleResult
 } from '../shared/types'
-import type { PluginState } from '../shared/plugin'
+import type { MarketPlugin, MarketRepo, PluginState } from '../shared/plugin'
 
 /** 主进程统一返回的结果包装 */
 export type IpcResult<T> = { ok: true; data: T } | { ok: false; error: string; code?: number }
@@ -89,6 +92,34 @@ const api = {
     invoke<DanmakuItem[]>(IPC.VIDEO_DANMAKU, params),
   tags: (bvid: string) => invoke<{ id: number; name: string }[]>(IPC.VIDEO_TAGS, bvid),
   related: (bvid: string) => invoke<VideoCard[]>(IPC.VIDEO_RELATED, bvid),
+  /* ---------- 自动更新 ---------- */
+  update: {
+    /** 检查新版本（silent 内部用；界面主动检查走这个） */
+    check: () => invoke<UpdateState>(IPC.UPDATE_CHECK),
+    /** 开始下载 */
+    download: () => invoke<UpdateState>(IPC.UPDATE_DOWNLOAD),
+    /** 退出并安装 */
+    install: () => invoke<boolean>(IPC.UPDATE_INSTALL),
+    /** 查询当前状态 */
+    state: () => invoke<UpdateState>(IPC.UPDATE_STATE),
+    /** 订阅状态推送，返回取消函数 */
+    onState: (cb: (s: UpdateState) => void): (() => void) => {
+      const h = (_e: Electron.IpcRendererEvent, s: UpdateState): void => cb(s)
+      ipcRenderer.on(IPC.UPDATE_STATE_PUSH, h)
+      return () => ipcRenderer.removeListener(IPC.UPDATE_STATE_PUSH, h)
+    }
+  },
+  /* ---------- 充电 ---------- */
+  charge: {
+    /** 查询 B 币余额（查不到返回 null，不阻断充电） */
+    balance: () => invoke<number | null>(IPC.CHARGE_BALANCE),
+    /** 用 B 币充电（aid 有值 = 视频充电，否则空间充电） */
+    pay: (params: { upMid: number; bpNum: number; aid?: number }) =>
+      invoke<{ orderNo: string; bpNum: number; status: number; msg: string }>(IPC.CHARGE_PAY, params),
+    /** 查询是否已对该 UP 充电 */
+    relation: (upMid: number) =>
+      invoke<{ charging: boolean; privilegeType: number; dayCount?: number }>(IPC.CHARGE_RELATION, upMid)
+  },
   videoShot: (params: { bvid: string; cid: number }) => invoke<VideoShot | null>(IPC.VIDEO_SHOT, params),
   sendDanmaku: (params: {
     cid: number
@@ -247,6 +278,18 @@ const api = {
     danmuStart: (roomId: number) => invoke<boolean>(IPC.LIVE_DANMU_START, roomId),
     danmuStop: (roomId: number) => invoke<boolean>(IPC.LIVE_DANMU_STOP, roomId),
     emotes: (roomId?: number) => invoke<EmoteMap>(IPC.LIVE_EMOTES, roomId ?? 0),
+    /** 发送直播弹幕 */
+    sendDanmaku: (params: { roomId: number; text: string; color?: number }) =>
+      invoke<void>(IPC.LIVE_SEND_DANMAKU, params),
+    /** 直播观看历史 */
+    history: {
+      add: (item: Omit<LiveHistoryItem, 'viewAt'>) =>
+        invoke<LiveHistoryItem[]>(IPC.LIVE_HISTORY_ADD, item),
+      list: () => invoke<LiveHistoryItem[]>(IPC.LIVE_HISTORY_LIST),
+      clear: () => invoke<LiveHistoryItem[]>(IPC.LIVE_HISTORY_CLEAR)
+    },
+    /** 获取直播 AI 字幕（官方不提供时 supported=false） */
+    subtitle: (roomId: number) => invoke<LiveSubtitleResult>(IPC.LIVE_SUBTITLE, roomId),
     onDanmu: (cb: (p: { roomId: number; msg: LiveDanmuMsg }) => void): (() => void) => {
       const h = (_e: Electron.IpcRendererEvent, p: { roomId: number; msg: LiveDanmuMsg }): void => cb(p)
       ipcRenderer.on(IPC.LIVE_DANMU_MSG, h)
@@ -278,6 +321,21 @@ const api = {
 
   // ---------- 插件 ----------
   plugins: {
+    /* ---------- 插件市场 ---------- */
+    /** 列出所有仓库（内置 + 自定义） */
+    repos: () => invoke<MarketRepo[]>(IPC.MARKET_REPOS),
+    /** 添加自定义仓库 */
+    addRepo: (input: string) =>
+      invoke<{ ok: boolean; error?: string; repos: MarketRepo[] }>(IPC.MARKET_ADD_REPO, input),
+    /** 移除自定义仓库 */
+    removeRepo: (repo: string) =>
+      invoke<{ ok: boolean; error?: string; repos: MarketRepo[] }>(IPC.MARKET_REMOVE_REPO, repo),
+    /** 拉取仓库的插件清单 */
+    fetch: (repo: string) =>
+      invoke<{ ok: boolean; error?: string; plugins: MarketPlugin[] }>(IPC.MARKET_FETCH, repo),
+    /** 从仓库安装插件 */
+    install: (repo: string, id: string) =>
+      invoke<{ ok: boolean; error?: string; id?: string }>(IPC.MARKET_INSTALL, { repo, id }),
     list: () => invoke<PluginState[]>(IPC.PLUGIN_LIST),
     setEnabled: (id: string, enabled: boolean) =>
       invoke<boolean>(IPC.PLUGIN_SET_ENABLED, { id, enabled }),

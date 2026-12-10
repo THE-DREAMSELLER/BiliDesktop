@@ -1,0 +1,287 @@
+/* ========== 本模块用到的关键帧 ==========
+ * 必须定义在模块文件内：CSS Modules 会把 animation-name 也哈希，
+ * global.css 里的 @keyframes 名字匹配不上，动画不会执行。
+ * 详见 styles/global.css 顶部说明。
+ */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes popIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.94) translateY(8px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+/* 充电弹窗 —— 粉色主题，和软件整体一致（不用 B 站的金色） */
+.mask {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.58);
+  backdrop-filter: blur(3px);
+  animation: fadeIn 0.16s ease;
+}
+
+.dialog {
+  width: 420px;
+  max-width: calc(100vw - 40px);
+  border-radius: 16px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.42);
+  overflow: hidden;
+  animation: popIn 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ---------- 头部 ---------- */
+.head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 18px;
+  background: linear-gradient(135deg, rgba(251, 114, 153, 0.16), rgba(251, 114, 153, 0.04));
+  border-bottom: 1px solid var(--border);
+}
+
+.headIcon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 12px;
+  background: linear-gradient(140deg, #ffb3c9, #fb7299);
+  font-size: 20px;
+  box-shadow: 0 6px 16px rgba(251, 114, 153, 0.36);
+}
+
+.headText {
+  flex: 1;
+  min-width: 0;
+}
+
+.headText h3 {
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 3px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.headText p {
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+.closeBtn {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--text-3);
+  font-size: 14px;
+  transition: all 0.15s ease;
+}
+
+.closeBtn:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+/* ---------- 余额 ---------- */
+.balanceRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px;
+  font-size: 13px;
+  color: var(--text-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.balanceRow b {
+  color: var(--pink);
+  font-size: 14px;
+}
+
+/* ---------- 金额选择 ---------- */
+.section {
+  padding: 14px 18px;
+}
+
+.sectionLabel {
+  font-size: 12.5px;
+  color: var(--text-3);
+  margin-bottom: 9px;
+}
+
+.presets {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 7px;
+  margin-bottom: 12px;
+}
+
+.preset {
+  padding: 9px 0;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg-hover);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 600;
+  transition: all 0.15s ease;
+}
+
+.preset:hover {
+  border-color: var(--pink);
+  color: var(--pink);
+}
+
+.presetOn {
+  border-color: var(--pink);
+  background: rgba(251, 114, 153, 0.14);
+  color: var(--pink);
+  box-shadow: 0 0 0 2px rgba(251, 114, 153, 0.14);
+}
+
+.customRow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+.customInput {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 11px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg-hover);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.customInput:focus {
+  outline: none;
+  border-color: var(--pink);
+  box-shadow: 0 0 0 2px rgba(251, 114, 153, 0.16);
+}
+
+.unit {
+  flex-shrink: 0;
+}
+
+/* ---------- 错误 ---------- */
+.errorBox {
+  margin: 0 18px 12px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: rgba(255, 77, 79, 0.12);
+  border: 1px solid rgba(255, 77, 79, 0.3);
+  color: #ff7875;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+/* ---------- 底部按钮 ---------- */
+.foot {
+  display: flex;
+  gap: 9px;
+  padding: 4px 18px 14px;
+}
+
+.primaryBtn {
+  flex: 1;
+  padding: 11px 0;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #ff9ec4, #fb7299);
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 600;
+  transition: filter 0.15s ease;
+  box-shadow: 0 6px 16px rgba(251, 114, 153, 0.32);
+}
+
+.primaryBtn:hover:not(:disabled) {
+  filter: brightness(1.06);
+}
+
+.primaryBtn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.secondaryBtn {
+  flex-shrink: 0;
+  padding: 11px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 12.5px;
+  transition: all 0.15s ease;
+}
+
+.secondaryBtn:hover {
+  border-color: var(--pink);
+  color: var(--pink);
+}
+
+.tip {
+  padding: 0 18px 16px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--text-3);
+}
+
+/* ---------- 成功态 ---------- */
+.doneBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 9px;
+  padding: 30px 24px;
+  text-align: center;
+}
+
+.doneIcon {
+  font-size: 44px;
+  line-height: 1;
+}
+
+.doneBox h4 {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.doneBox p {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-3);
+}
+
+.doneBox .primaryBtn {
+  margin-top: 10px;
+  padding: 10px 34px;
+  flex: none;
+}

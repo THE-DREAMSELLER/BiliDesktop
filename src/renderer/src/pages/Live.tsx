@@ -9,9 +9,10 @@
  * 而且页面切走时渲染进程会被节流，容易掉线。
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useSearchParams, useNavigate } from 'react-router-dom'
 import { useApp } from '../lib/context'
 import { formatCount } from '../lib/format'
+import { getRememberedLiveRoom, rememberLiveRoom } from '../lib/liveMemory'
 import { Spinner, GridSkeleton } from '../components/ui'
 import { LivePlayer } from '../components/LivePlayer'
 import type { LivePlayerHandle } from '../components/LivePlayer'
@@ -22,7 +23,8 @@ import type {
   LivePlayInfo,
   LiveDanmuMsg,
   LiveRoomStats,
-  EmoteMap
+  EmoteMap,
+  LiveSubtitleCue
 } from '../../../shared/types'
 import { preloadEmotes, splitDanmaku } from '../lib/emote'
 
@@ -41,7 +43,8 @@ function colorOf(n?: number): string {
 
 export function LivePage(): JSX.Element {
   const [params, setParams] = useSearchParams()
-  const { toast } = useApp()
+  const { toast, settings, updateSettings, user, openLogin } = useApp()
+  const navigate = useNavigate()
 
   /* ---------- 列表 ---------- */
   const [areas, setAreas] = useState<LiveArea[]>([])
@@ -55,7 +58,26 @@ export function LivePage(): JSX.Element {
 
   /* ---------- 播放 ---------- */
   const roomIdFromUrl = Number(params.get('room') || 0)
-  const [playingRoom, setPlayingRoom] = useState<number>(roomIdFromUrl)
+  /* 优先用 URL 里的房间；没有则回退到「上次看的直播间」。
+   *
+   * 为什么要有回退：从直播间切到别的分区（首页/热门等），Live 组件
+   * 会被卸载，state 全丢。再点回「直播」时 URL 里没有 room 参数，
+   * 于是退回房间列表 —— 用户反馈「切出去再回来直播间没了」。
+   *
+   * 用 liveMemory 模块级变量记住，跨路由切换存活、刷新即清空，
+   * 正好是「本次会话内记住」的语义。 */
+  const [playingRoom, setPlayingRoom] = useState<number>(
+    () => roomIdFromUrl || getRememberedLiveRoom() || 0
+  )
+  /* URL 参数永远优先。只在挂载时读一次 URL 会漏掉「组件已挂载但
+   * URL 里的 room 变了」的情况（从历史页点一条直播记录跳过来、
+   * 或在同页里点另一个房间）。 */
+  const lastUrlRoomRef = useRef(roomIdFromUrl)
+  useEffect(() => {
+    if (roomIdFromUrl === lastUrlRoomRef.current) return
+    lastUrlRoomRef.current = roomIdFromUrl
+    setPlayingRoom(roomIdFromUrl)
+  }, [roomIdFromUrl])
   const [playInfo, setPlayInfo] = useState<LivePlayInfo | null>(null)
   const [playError, setPlayError] = useState('')
   const [roomMeta, setRoomMeta] = useState<{
@@ -83,10 +105,54 @@ export function LivePage(): JSX.Element {
    * 想看全部互动的用户可以点「精简」切回完整模式。 */
   const [compact, setCompact] = useState(true)
   const [input, setInput] = useState('')
+  /** 发送中（防连点重复发） */
+  const [sending, setSending] = useState(false)
+  /** 表情面板展开状态 */
+  const [showEmotePanel, setShowEmotePanel] = useState(false)
+  /* ---------- AI 字幕 ---------- */
+  /** 官方字幕内容（空 = 该房间没有） */
+  const [subtitleCues, setSubtitleCues] = useState<LiveSubtitleCue[]>([])
+  /** 字幕显示开关（默认关，避免突然多一行字挡住画面） */
+  const [subtitleVisible, setSubtitleVisible] = useState(false)
 
   const listRef = useRef<HTMLDivElement | null>(null)
   /* 直播播放器实例句柄：用来往画面上推实时弹幕 */
   const playerRef = useRef<LivePlayerHandle | null>(null)
+
+  /* 记住当前直播间，供下次回到「直播」分区时恢复。
+   * 传 null 表示退回列表（此时清空记忆）。 */
+  useEffect(() => {
+    rememberLiveRoom(playingRoom || null)
+  }, [playingRoom])
+
+  /* ---------- 获取官方 AI 字幕 ----------
+   *
+   * B 站没有公开的直播字幕接口，主进程会依次探测候选端点。
+   * 拿不到时 supported=false，界面不显示字幕按钮 ——
+   * 不给用户一个点了没反应的入口。
+   *
+   * 静默失败：字幕是锦上添花，不能影响看直播。 */
+  useEffect(() => {
+    setSubtitleCues([])
+    setSubtitleVisible(false)
+    if (!playingRoom) return
+
+    let alive = true
+    void (async () => {
+      try {
+        const r = await window.bili.live.subtitle(playingRoom)
+        if (!alive || !r.ok) return
+        if (r.data.supported && r.data.cues.length > 0) {
+          setSubtitleCues(r.data.cues)
+        }
+      } catch {
+        /* 忽略 */
+      }
+    })()
+    return () => {
+      alive = false
+    }
+  }, [playingRoom])
 
   /* ================= 加载分区 ================= */
   useEffect(() => {
@@ -185,6 +251,22 @@ export function LivePage(): JSX.Element {
           uid: info.uid
         })
 
+        /* 记录到本地直播观看历史。
+         * B 站官方历史接口不返回直播，所以在本地存一份，
+         * 由历史页合并展示（带「直播」标识）。
+         * 静默失败：历史记录不该影响看直播。 */
+        void window.bili.live.history
+          .add({
+            roomId,
+            uid: info.uid,
+            uname: anchor.name,
+            face: anchor.face,
+            title: info.title,
+            cover: info.cover || info.keyframe,
+            areaName: info.areaName
+          })
+          .catch(() => undefined)
+
         if (info.liveStatus !== 1) {
           setPlayError('主播未开播')
           return
@@ -201,6 +283,43 @@ export function LivePage(): JSX.Element {
 
   /* ================= 切换画质 ================= */
   const [qualitySwitching, setQualitySwitching] = useState(false)
+  /* ================= 发送弹幕 ================= */
+  const sendDanmaku = useCallback(async (): Promise<void> => {
+    const text = input.trim()
+    if (!text) return
+    if (!playingRoom) return
+    if (!user) {
+      openLogin()
+      return
+    }
+    setSending(true)
+    try {
+      unwrap(await window.bili.live.sendDanmaku({ roomId: playingRoom, text }))
+      setInput('')
+      toast('弹幕已发送', 'success')
+      /* 乐观回显：不等服务端把这条弹幕推回来（有时会有 1~2 秒延迟，
+       * 甚至因为风控不下发），先在本地侧栏和画面上显示一条，
+       * 让用户立刻看到「发出去了」。 */
+      const now = Date.now()
+      const selfMsg: LiveDanmuMsg = {
+        type: 'danmaku',
+        uname: user.uname || '我',
+        text,
+        color: 16777215,
+        ts: now
+      }
+      setMessages((prev) => {
+        const next = [...prev, selfMsg]
+        return next.length > MAX_DANMAKU ? next.slice(next.length - MAX_DANMAKU) : next
+      })
+      playerRef.current?.pushDanmaku(text, '#ffffff', 1)
+    } catch (err) {
+      toast((err as Error).message || '发送失败', 'error')
+    } finally {
+      setSending(false)
+    }
+  }, [input, playingRoom, user, openLogin, toast])
+
   const handleQualityChange = useCallback(
     async (qn: number) => {
       if (!playingRoom || qualitySwitching) return
@@ -355,6 +474,24 @@ export function LivePage(): JSX.Element {
               onRetry={() => void openRoom(playingRoom)}
               onQualityChange={(qn) => void handleQualityChange(qn)}
               qualitySwitching={qualitySwitching}
+              /* 刷新直播流：重新拉播放地址并重建 HLS 连接。
+               * 直播卡住时这是最有效的恢复手段。 */
+              onRefresh={() => void openRoom(playingRoom)}
+              /* 弹幕设置与设置页共享同一份 settings */
+              danmakuArea={settings.danmakuArea}
+              danmakuFontScale={settings.danmakuFontScale}
+              danmakuOpacity={settings.danmakuOpacity}
+              onDanmakuEnabledChange={(on) => {
+                setDanmakuOn(on)
+                void updateSettings({ danmakuEnabled: on })
+              }}
+              onDanmakuAreaChange={(a) => void updateSettings({ danmakuArea: a })}
+              onDanmakuFontScaleChange={(s) => void updateSettings({ danmakuFontScale: s })}
+              onDanmakuOpacityChange={(o) => void updateSettings({ danmakuOpacity: o })}
+              /* AI 字幕 */
+              subtitleCues={subtitleCues}
+              subtitleVisible={subtitleVisible}
+              onSubtitleToggle={() => setSubtitleVisible((v) => !v)}
             />
 
             {roomMeta && (
@@ -374,11 +511,32 @@ export function LivePage(): JSX.Element {
                   </span>
                 </div>
                 <div className={styles.anchorRow}>
+                  {/* 主播头像和昵称都可点击进入主页。
+                   * 原来这里只是纯展示，用户想看看主播其他内容没法点，
+                   * 只能手动复制 mid 去搜索 —— 直播场景下这个跳转很常用。 */}
                   {roomMeta.face && (
-                    <img className={styles.anchorFace} src={roomMeta.face} alt="" referrerPolicy="no-referrer" />
+                    <button
+                      className={styles.anchorFaceBtn}
+                      onClick={() => navigate(`/space/${roomMeta.uid}`)}
+                      title={`进入 ${roomMeta.uname || '主播'} 的主页`}
+                      aria-label="进入主播主页"
+                    >
+                      <img
+                        className={styles.anchorFace}
+                        src={roomMeta.face}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                      />
+                    </button>
                   )}
                   <div className={styles.anchorInfo}>
-                    <span className={styles.anchorName}>{roomMeta.uname || '未知主播'}</span>
+                    <button
+                      className={styles.anchorNameBtn}
+                      onClick={() => navigate(`/space/${roomMeta.uid}`)}
+                      title={`进入 ${roomMeta.uname || '主播'} 的主页`}
+                    >
+                      {roomMeta.uname || '未知主播'}
+                    </button>
                     {roomMeta.description && (
                       <span className={styles.anchorDesc}>{roomMeta.description}</span>
                     )}
@@ -504,14 +662,83 @@ export function LivePage(): JSX.Element {
               )}
             </div>
 
-            <div className={styles.danmakuInput}>
-              <input
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                placeholder="发送弹幕需要登录（暂未开放）"
-                disabled
-                className={styles.input}
-              />
+            {/* ---------- 弹幕输入 ----------
+             * 之前是写死 disabled 的「发送弹幕需要登录（暂未开放）」，
+             * 用户反馈不能发弹幕。现在接上 /msg/send 接口，
+             * 并支持官方表情（点表情按钮插入 [xxx] 标记，
+             * 发送后在别人的客户端里同样显示成表情图）。 */}
+            <div className={styles.danmakuInputWrap}>
+              {showEmotePanel && emotes && (
+                <div className={styles.emotePanel}>
+                  <div className={styles.emotePanelHead}>
+                    <span>官方表情</span>
+                    <button
+                      className={styles.emoteClose}
+                      onClick={() => setShowEmotePanel(false)}
+                      aria-label="关闭表情面板"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                  <div className={styles.emoteGrid}>
+                    {Object.entries(emotes)
+                      .slice(0, 120)
+                      .map(([key, url]) => (
+                        <button
+                          key={key}
+                          className={styles.emoteCell}
+                          title={key}
+                          onClick={() => {
+                            setInput((v) => (v + key).slice(0, 20))
+                            setShowEmotePanel(false)
+                          }}
+                        >
+                          <img src={url} alt={key} loading="lazy" referrerPolicy="no-referrer" />
+                        </button>
+                      ))}
+                  </div>
+                </div>
+              )}
+
+              <div className={styles.danmakuInput}>
+                {user ? (
+                  <>
+                    <button
+                      className={styles.emoteBtn}
+                      onClick={() => setShowEmotePanel((v) => !v)}
+                      title="插入表情"
+                      aria-label="插入表情"
+                    >
+                      😊
+                    </button>
+                    <input
+                      value={input}
+                      onChange={(e) => setInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                          e.preventDefault()
+                          void sendDanmaku()
+                        }
+                      }}
+                      placeholder="发个弹幕吧（20 字以内）"
+                      maxLength={20}
+                      className={styles.input}
+                      disabled={sending}
+                    />
+                    <button
+                      className={styles.sendBtn}
+                      onClick={() => void sendDanmaku()}
+                      disabled={sending || !input.trim()}
+                    >
+                      {sending ? '发送中' : '发送'}
+                    </button>
+                  </>
+                ) : (
+                  <button className={styles.loginTip} onClick={openLogin}>
+                    登录后即可发送弹幕
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         </div>

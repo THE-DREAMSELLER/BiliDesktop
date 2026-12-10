@@ -22,6 +22,22 @@ export function formatCount(num: number): string {
   return String(num)
 }
 
+/**
+ * 精确计数：不缩写，带千分位。
+ *
+ * 为什么需要它：视频页的点赞/投币/收藏数用 formatCount 会缩写成
+ * 「300.0万」。用户自己点赞后数字 +1，但 300.0万 四舍五入还是
+ * 300.0万 —— 看起来完全没变，用户会以为没点上。
+ *
+ * 所以在用户「刚操作过」的那一项上改用精确显示，让变化可见：
+ *   300.0万 → 3,000,318
+ * 虽然更长，但这是用户主动操作的反馈，值得占这点宽度。
+ */
+export function formatExact(num: number): string {
+  if (!num && num !== 0) return '-'
+  return Math.max(0, Math.floor(num)).toLocaleString('en-US')
+}
+
 /** 相对时间：3分钟前 / 昨天 / 2024-05-01 */
 export function formatRelativeTime(timestamp: number): string {
   if (!timestamp) return ''

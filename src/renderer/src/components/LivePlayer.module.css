@@ -266,3 +266,119 @@
   color: var(--pink);
   font-weight: 600;
 }
+
+/* ---------- 弹幕设置面板 ----------
+ * 直播间控制栏里点「弹幕」弹出，实时调整开关/区域/字号/透明度。
+ * 深色半透明面板，和直播控制栏风格一致。 */
+.danmakuMenu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  right: 0;
+  width: 246px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(24, 24, 28, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(10px);
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  z-index: 40;
+}
+
+.dmRow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.dmLabel {
+  flex-shrink: 0;
+  width: 56px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+/* 开关 */
+.dmSwitch {
+  position: relative;
+  width: 38px;
+  height: 21px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  transition: background 0.18s ease;
+}
+
+.dmSwitchOn {
+  background: var(--pink);
+}
+
+.dmSwitchDot {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dmSwitchOn .dmSwitchDot {
+  transform: translateX(17px);
+}
+
+/* 分段按钮 */
+.dmSeg {
+  display: flex;
+  gap: 2px;
+  flex: 1;
+  padding: 2px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.dmSegBtn {
+  flex: 1;
+  padding: 4px 0;
+  border-radius: 5px;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.6);
+  transition: all 0.15s ease;
+}
+
+.dmSegBtn:hover {
+  color: #fff;
+}
+
+.dmSegBtnOn {
+  background: rgba(251, 114, 153, 0.9);
+  color: #fff;
+  font-weight: 600;
+}
+
+/* 滑块 */
+.dmRange {
+  flex: 1;
+  min-width: 0;
+  height: 3px;
+  accent-color: var(--pink);
+  cursor: pointer;
+}
+
+.dmValue {
+  flex-shrink: 0;
+  width: 34px;
+  text-align: right;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.55);
+  font-variant-numeric: tabular-nums;
+}
+/* 字幕按钮激活态 */
+.textBtnOn {
+  color: var(--pink);
+  background: rgba(251, 114, 153, 0.2);
+  font-weight: 600;
+}

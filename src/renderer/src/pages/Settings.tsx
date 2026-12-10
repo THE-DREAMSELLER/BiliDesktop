@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { useApp } from '../lib/context'
 import { avatarUrl, formatRelativeTime, unwrap } from '../lib/format'
 import { PluginPanel } from '../components/PluginPanel'
+import { PluginMarket } from '../components/PluginMarket'
 import styles from './Settings.module.css'
 
 export function SettingsPage(): JSX.Element {
@@ -357,6 +358,15 @@ export function SettingsPage(): JSX.Element {
           插件可以扩展播放器能力（如自动跳伞）。插件拿不到系统文件能力，但能访问页面环境，请只安装可信来源的插件。
         </p>
         <PluginPanel />
+      </section>
+
+      {/* ---------- 插件市场 ---------- */}
+      <section className={styles.card}>
+        <h2 className={styles.cardTitle}>插件市场</h2>
+        <p className={styles.hintText} style={{ marginBottom: 14 }}>
+          从社区仓库在线挑选并安装插件。支持添加任意 GitHub 仓库（需符合插件清单约定）。
+        </p>
+        <PluginMarket />
       </section>
 
       {/* ---------- 窗口与关闭行为 ---------- */}

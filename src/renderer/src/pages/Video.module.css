@@ -945,3 +945,83 @@
   border-color: var(--pink);
   color: var(--pink);
 }
+/* ---------- 充电专属：播放器区域的遮罩引导 ----------
+ * 充电视频不再走「无法获取播放地址」的报错分支，
+ * 而是用这个遮罩占满播放器区域，把原因和操作放在最显眼的位置。 */
+.chargeOverlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(160deg, #1a1220 0%, #241626 55%, #2a1622 100%);
+  z-index: 5;
+}
+
+.chargeCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 28px 34px;
+  max-width: 460px;
+  text-align: center;
+}
+
+.chargeIconBig {
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 62px;
+  border-radius: 18px;
+  background: linear-gradient(140deg, #ffb3c9, #fb7299);
+  font-size: 30px;
+  box-shadow: 0 10px 28px rgba(251, 114, 153, 0.45);
+  margin-bottom: 4px;
+}
+
+.chargeTitle {
+  font-size: 19px;
+  font-weight: 600;
+  color: #fff;
+}
+
+.chargeDesc {
+  font-size: 13px;
+  line-height: 1.7;
+  color: rgba(255, 255, 255, 0.66);
+}
+
+.chargeBtns {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.chargePrimary {
+  padding: 10px 26px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ff9ec4, #fb7299);
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 600;
+  transition: filter 0.15s ease;
+  box-shadow: 0 6px 18px rgba(251, 114, 153, 0.38);
+}
+
+.chargePrimary:hover {
+  filter: brightness(1.07);
+}
+
+.chargeSecondary {
+  padding: 10px 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 13px;
+  transition: all 0.15s ease;
+}
+
+.chargeSecondary:hover {
+  border-color: rgba(255, 255, 255, 0.45);
+  color: #fff;
+}

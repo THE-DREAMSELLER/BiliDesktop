@@ -1,0 +1,319 @@
+/* ========== 本模块用到的关键帧 ==========
+ * 必须定义在模块文件内：CSS Modules 会把 animation-name 也哈希，
+ * global.css 里的 @keyframes 名字匹配不上，动画不会执行。
+ */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* ---------- 插件市场 ---------- */
+.market {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  animation: fadeIn 0.2s ease;
+}
+
+.hint {
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: rgba(251, 114, 153, 0.1);
+  border: 1px solid rgba(251, 114, 153, 0.26);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+/* ---------- 仓库选择 ---------- */
+.repoBar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.repoBarLabel {
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+.repoChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.repoChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-hover);
+  color: var(--text-2);
+  font-size: 12.5px;
+  transition: all 0.15s ease;
+}
+
+.repoChip:hover {
+  border-color: var(--pink);
+  color: var(--pink);
+}
+
+.repoChipOn {
+  border-color: var(--pink);
+  background: rgba(251, 114, 153, 0.14);
+  color: var(--pink);
+  font-weight: 600;
+}
+
+.repoRemove {
+  display: grid;
+  place-items: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--bg-active);
+  font-size: 9px;
+  color: var(--text-3);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.repoRemove:hover {
+  background: rgba(255, 77, 79, 0.2);
+  color: #ff7875;
+}
+
+.addRepoBtn {
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px dashed var(--border-strong);
+  color: var(--text-3);
+  font-size: 12.5px;
+  transition: all 0.15s ease;
+}
+
+.addRepoBtn:hover {
+  border-color: var(--pink);
+  color: var(--pink);
+}
+
+/* ---------- 添加仓库 ---------- */
+.addRow {
+  display: flex;
+  gap: 8px;
+}
+
+.addInput {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--bg-hover);
+  color: var(--text);
+  font-size: 12.5px;
+}
+
+.addInput:focus {
+  outline: none;
+  border-color: var(--pink);
+  box-shadow: 0 0 0 2px rgba(251, 114, 153, 0.16);
+}
+
+.addConfirm {
+  flex-shrink: 0;
+  padding: 8px 18px;
+  border-radius: 9px;
+  background: var(--pink);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.addConfirm:hover {
+  filter: brightness(1.07);
+}
+
+/* ---------- 提示 ---------- */
+.notice {
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: var(--bg-hover);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+  color: var(--text-2);
+  line-height: 1.5;
+}
+
+/* ---------- 状态 ---------- */
+.loadingBox {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 34px 0;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+.errorBox {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: rgba(255, 77, 79, 0.1);
+  border: 1px solid rgba(255, 77, 79, 0.28);
+  font-size: 12.5px;
+  color: #ff7875;
+  line-height: 1.5;
+}
+
+.retryBtn {
+  flex-shrink: 0;
+  padding: 6px 14px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 120, 117, 0.4);
+  color: #ff7875;
+  font-size: 12px;
+}
+
+.retryBtn:hover {
+  background: rgba(255, 77, 79, 0.14);
+}
+
+.emptyBox {
+  padding: 28px 18px;
+  text-align: center;
+  border-radius: 10px;
+  border: 1px dashed var(--border);
+  font-size: 12.5px;
+  color: var(--text-3);
+  line-height: 1.8;
+}
+
+.emptyHint {
+  margin-top: 6px;
+  font-size: 11.5px;
+  opacity: 0.85;
+}
+
+.emptyHint code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-hover);
+  font-size: 11px;
+}
+
+/* ---------- 插件列表 ---------- */
+.pluginList {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.pluginItem {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 13px 15px;
+  border-radius: 11px;
+  border: 1px solid var(--border);
+  background: var(--bg-hover);
+  transition: border-color 0.15s ease;
+}
+
+.pluginItem:hover {
+  border-color: var(--border-strong);
+}
+
+.pluginHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pluginName {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.pluginVer {
+  font-size: 11.5px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.installedTag {
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: rgba(82, 196, 26, 0.16);
+  color: #52c41a;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.pluginDesc {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+.pluginFoot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.pluginAuthor {
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.tagRow {
+  display: flex;
+  gap: 5px;
+  flex: 1;
+  flex-wrap: wrap;
+}
+
+.tag {
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--bg-active);
+  color: var(--text-3);
+  font-size: 10.5px;
+}
+
+.installBtn {
+  flex-shrink: 0;
+  margin-left: auto;
+  padding: 7px 18px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #ff9ec4, #fb7299);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: filter 0.15s ease;
+  box-shadow: 0 4px 12px rgba(251, 114, 153, 0.26);
+}
+
+.installBtn:hover:not(:disabled) {
+  filter: brightness(1.07);
+}
+
+.installBtn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+}

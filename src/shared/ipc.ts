@@ -28,6 +28,22 @@ export const IPC = {
   VIDEO_TAGS: 'video:tags',
   VIDEO_RELATED: 'video:related',
   VIDEO_SHOT: 'video:shot',
+  /** 充电：查询 B 币余额 */
+  CHARGE_BALANCE: 'charge:balance',
+  /** 充电：B 币充电 */
+  CHARGE_PAY: 'charge:pay',
+  /** 充电：查询充电关系（是否已包月） */
+  CHARGE_RELATION: 'charge:relation',
+  /** 更新：检查新版本 */
+  UPDATE_CHECK: 'update:check',
+  /** 更新：开始下载 */
+  UPDATE_DOWNLOAD: 'update:download',
+  /** 更新：退出并安装 */
+  UPDATE_INSTALL: 'update:install',
+  /** 更新：查询当前状态 */
+  UPDATE_STATE: 'update:state-get',
+  /** 主进程 → 渲染进程：更新状态推送 */
+  UPDATE_STATE_PUSH: 'update:state',
   DANMAKU_SEND: 'danmaku:send',
 
   // ---- 评论区 ----
@@ -112,6 +128,16 @@ export const IPC = {
   LIVE_DANMU_START: 'live:danmu-start',
   LIVE_DANMU_STOP: 'live:danmu-stop',
   LIVE_EMOTES: 'live:emotes',
+  /** 发送直播弹幕 */
+  LIVE_SEND_DANMAKU: 'live:send-danmaku',
+  /** 直播历史：记录 */
+  LIVE_HISTORY_ADD: 'live-history:add',
+  /** 直播历史：读取 */
+  LIVE_HISTORY_LIST: 'live-history:list',
+  /** 直播历史：清空 */
+  LIVE_HISTORY_CLEAR: 'live-history:clear',
+  /** 直播 AI 字幕：获取 */
+  LIVE_SUBTITLE: 'live:subtitle',
   /** 主进程 → 渲染进程：弹幕消息 */
   LIVE_DANMU_MSG: 'live:danmu-msg',
   /** 主进程 → 渲染进程：在线人数等统计 */
@@ -131,6 +157,16 @@ export const IPC = {
   PLUGIN_STORAGE_REMOVE: 'plugin:storage-remove',
   PLUGIN_LOG: 'plugin:log',
   PLUGIN_READ_SOURCE: 'plugin:read-source',
+  /** 插件市场：列出仓库 */
+  MARKET_REPOS: 'market:repos',
+  /** 插件市场：添加仓库 */
+  MARKET_ADD_REPO: 'market:add-repo',
+  /** 插件市场：移除仓库 */
+  MARKET_REMOVE_REPO: 'market:remove-repo',
+  /** 插件市场：拉取某仓库的插件列表 */
+  MARKET_FETCH: 'market:fetch',
+  /** 插件市场：安装插件 */
+  MARKET_INSTALL: 'market:install',
 
   // ---- 窗口 ----
   WINDOW_MINIMIZE: 'window:minimize',

@@ -228,6 +228,10 @@ const BUILTIN_PLUGINS: Record<string, { manifest: string; main: string; readme: 
   var points = []
   /** 已经触发过的点，避免反复跳 */
   var fired = {}
+  /** 本次播放是否已经自动跳过。
+   *  防止一次 timeupdate 命中多个空降点时连环 seek，
+   *  把整个视频直接跳完。换视频时重置。 */
+  var autoJumpedThisSession = false
   /** 当前视频标识 */
   var currentKey = ''
   /** 解析器（与主程序同一套规则的精简版） */
@@ -343,6 +347,8 @@ const BUILTIN_PLUGINS: Record<string, { manifest: string; main: string; readme: 
     currentKey = sig
     points = []
     fired = {}
+    // 新视频重新允许自动空降一次
+    autoJumpedThisSession = false
     points = buildPoints(dm, video.duration)
     api.log('识别到 ' + points.length + ' 个跳伞点', points)
     if (points.length > 0) {
@@ -357,22 +363,46 @@ const BUILTIN_PLUGINS: Record<string, { manifest: string; main: string; readme: 
 
   api.onTimeUpdate(function (time, duration) {
     if (points.length === 0) return
+    /* ---------- 一次播放只自动跳转一次 ----------
+     *
+     * 踩过的坑：原来遍历所有跳伞点，只要 time 落在 [p.at, p.at+2) 就跳。
+     * 但弹幕里的空降点往往「at 时刻都很早」（大家都在开头喊），
+     * 于是一次 timeupdate 就能同时命中多个点，连续 seekTo 好几次，
+     * 最后一个把进度拖到视频最末尾 —— 用户看到的就是「整个视频被跳完了」。
+     *
+     * 正确行为（和 B 站原生一致）：只跳**当前时刻命中的第一个**空降点，
+     * 跳完之后这一趟播放不再自动跳，避免连环跳。
+     *
+     * 手动模式下不受此限制（用户自己点按钮，想跳几次跳几次）。
+     */
+    if (autoJumpedThisSession) return
+
+    /* 找出当前时刻命中的所有点，取 at 最接近现在的那个。
+     * 不取 target 最大的 —— 那正是「跳到最远」的元凶。 */
+    var hit = null
     for (var i = 0; i < points.length; i++) {
       var p = points[i]
       var id = p.target + '@' + p.at
       if (fired[id]) continue
-      // 到达触发时刻（留 0.5 秒容差）
+      // 到达触发时刻（留 2 秒容差，容忍 timeupdate 间隔）
       if (time >= p.at && time < p.at + 2) {
-        fired[id] = true
-        if (api.getSetting('autoJump')) {
-          api.seekTo(p.target)
-          if (api.getSetting('showToast')) {
-            api.toast('已空降到 ' + fmt(p.target) + '（' + p.text + '）')
-          }
-        } else {
-          api.toast('空降点 ' + fmt(p.target) + '：' + p.text)
-        }
+        if (!hit || Math.abs(p.at - time) < Math.abs(hit.at - time)) hit = p
       }
+    }
+    if (!hit) return
+
+    var hitId = hit.target + '@' + hit.at
+    fired[hitId] = true
+
+    if (api.getSetting('autoJump')) {
+      autoJumpedThisSession = true
+      api.log('自动空降到 ' + fmt(hit.target) + '（' + hit.text + '），本次播放不再自动跳')
+      api.seekTo(hit.target)
+      if (api.getSetting('showToast')) {
+        api.toast('已空降到 ' + fmt(hit.target) + '（' + hit.text + '）')
+      }
+    } else {
+      api.toast('空降点 ' + fmt(hit.target) + '：' + hit.text)
     }
   })
 })()

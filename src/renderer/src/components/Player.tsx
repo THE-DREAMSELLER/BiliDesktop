@@ -1495,15 +1495,90 @@ export function Player({
     return () => clearInterval(timer)
   }, [srcIdx, srcCandidates.length])
 
-  /* ---------- 外部跳转 ---------- */
+  /* ---------- 外部跳转（插件空降、弹幕跳转按钮等） ---------- */
   useEffect(() => {
     if (!seekRequest) return
     const video = videoRef.current
     if (!video) return
+    const target = seekRequest.time
     seekingUntilRef.current = Date.now() + 600
-    video.currentTime = seekRequest.time
-    if (audioRef.current) audioRef.current.currentTime = seekRequest.time
-    if (video.paused) void video.play().catch(() => {})
+
+    video.currentTime = target
+    const a = audioRef.current
+    if (a) a.currentTime = target
+
+    /* ---------- 空降后没声音的修复 ----------
+     *
+     * 根因：这里原来只设了 currentTime 就立刻 play()，但**大跨度 seek**
+     * （空降典型场景：从 0 秒直接跳到 10 分钟）会让 <audio> 丢弃当前
+     * 缓冲、重新向 CDN 请求目标位置的数据。此刻 a.readyState 还是
+     * HAVE_NOTHING，play() 要么直接 reject（AbortError），要么「成功」
+     * 但实际没有可解码数据 → 播放器在走、声音没有。
+     *
+     * 而 onAudioReady 里有 600ms 冷静期（seekingUntilRef），冷静期内
+     * 不会重新对齐时间，也不会重试 play，于是声音就一直回不来。
+     *
+     * 修复：seek 后等音频真正能播（readyState >= 3）再 play，
+     * 并显式在 seeked 事件里补一次 play，确保一定能出声。
+     * 同时把 seek 前是否在播的状态记下来 —— 用户主动暂停时空降，
+     * 不该强行开始播放。
+     */
+    const wasPlaying = !video.paused
+
+    /** 音频就绪后对齐时间并播放 */
+    const startAudio = (): void => {
+      const aa = audioRef.current
+      const vv = videoRef.current
+      if (!aa || !vv) return
+      // 对齐到视频当前位置（seek 期间视频可能已经往前走了一点）
+      if (Math.abs(aa.currentTime - vv.currentTime) > 0.3) {
+        try {
+          aa.currentTime = vv.currentTime
+        } catch {
+          /* 忽略 */
+        }
+      }
+      aa.volume = vv.volume
+      aa.muted = vv.muted
+      aa.playbackRate = vv.playbackRate
+      if (wasPlaying && aa.paused) {
+        const p = aa.play()
+        if (p && typeof p.catch === 'function') {
+          p.catch((e: Error) => {
+            console.warn('[audio] 空降后 play 失败，重试', e?.name)
+            // 再等一拍重试：解码器可能还需要一点时间
+            setTimeout(() => {
+              const a2 = audioRef.current
+              const v2 = videoRef.current
+              if (a2 && v2 && !v2.paused && a2.paused) void a2.play().catch(() => {})
+            }, 300)
+          })
+        }
+      }
+    }
+
+    /* 三种时机都尝试，谁先到用谁 —— 大跨度 seek 的时序不稳定，
+     * 只挂一个事件容易漏。 */
+    const onAudioCanPlay = (): void => startAudio()
+    if (a) {
+      a.addEventListener('canplay', onAudioCanPlay, { once: true })
+      a.addEventListener('seeked', onAudioCanPlay, { once: true })
+      /* readyState 已经足够时事件不会再触发，直接调用 */
+      if (a.readyState >= 3) startAudio()
+    }
+
+    if (wasPlaying) void video.play().catch(() => {})
+
+    // 兜底：1.2 秒后如果音频还没跟上，再补一次
+    const fallback = setTimeout(startAudio, 1200)
+
+    return () => {
+      clearTimeout(fallback)
+      if (a) {
+        a.removeEventListener('canplay', onAudioCanPlay)
+        a.removeEventListener('seeked', onAudioCanPlay)
+      }
+    }
     // 仅响应 nonce 变化
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seekRequest?.nonce])
@@ -1643,9 +1718,11 @@ export function Player({
             audioRef.current.muted = video.muted
           }
           volumeRef.current = next
-          /* 键盘调音量也要记住，否则「用 ↑↓ 调好的音量，换个视频就丢」
-           * 而拖滑块却记得 —— 同一个功能两套行为，很割裂。 */
-          void updateSettings({ defaultVolume: next, defaultMuted: next === 0 })
+          /* 键盘调音量不再写回 settings.defaultVolume。
+           *
+           * 原来这里会 updateSettings，导致「临时把某个视频音量调小」
+           * 会永久改掉设置里的默认音量。音量属于当前播放会话，
+           * 想改默认值请去设置页。 */
           // 显示轻量音量提示（右下角小条，不遮挡画面）
           showVolumeHint(next)
           break
@@ -2557,8 +2634,10 @@ export function Player({
                     videoRef.current.muted = next
                     // 显式记录用户意图：之后换源不再自动取消静音
                     userMutedRef.current = next
-                    // 记住静音状态，下个视频沿用
-                    void updateSettings({ defaultMuted: next })
+                    /* 静音状态同样不写回 settings。
+                     * 理由和音量一致：这是当前会话的临时状态，
+                     * 不该反向改掉用户在设置里配置的默认值。 */
+                    setMuted(next)
                   }
                 }}
                 title="静音 (m)"
@@ -2572,17 +2651,43 @@ export function Player({
                 max={1}
                 step={0.02}
                 value={muted ? 0 : volume}
-                onChange={(e) => {
-                  const v = Number(e.target.value)
+                /* 用 onInput 而不是 onChange：
+                 * <input type="range"> 的 onChange 在 Chromium 里等价于
+                 * input 事件，两者都能在拖动中触发；但显式写 onInput
+                 * 能保证「拖动过程中」音量实时跟随，不依赖 React 的
+                 * 事件归一化行为。 */
+                onInput={(e) => {
+                  const v = Number((e.target as HTMLInputElement).value)
                   if (videoRef.current) {
                     videoRef.current.volume = v
                     videoRef.current.muted = v === 0
                     // 显式记录用户意图：拖到 0 视为主动静音，否则视为主动开声
                     userMutedRef.current = v === 0
-                    // 记住音量（写入有防抖，拖动过程不会频繁落盘）
-                    void updateSettings({ defaultVolume: v, defaultMuted: v === 0 })
                   }
+                  if (audioRef.current) {
+                    audioRef.current.volume = v
+                    audioRef.current.muted = v === 0
+                  }
+                  setVolume(v)
+                  setMuted(v === 0)
+                  volumeRef.current = v
+                  /* ---------- 不要在这里写 updateSettings ----------
+                   *
+                   * 原实现把每次音量变化都写回 settings.defaultVolume，
+                   * 于是「在某个视频里把音量调到 30%」会永久改掉
+                   * 设置里的默认音量 —— 用户下次开新视频、甚至只是
+                   * 去设置页看一眼，都发现默认值被改过了。
+                   *
+                   * 音量是「当前播放会话」的属性，不该反向污染全局默认。
+                   * 想改默认值应该去设置页显式修改。
+                   *
+                   * 同一问题也存在于键盘 ↑↓ 调音量的分支，那里一并去掉。 */
                 }}
+                onChange={() => {
+                  /* 空实现：实际处理在 onInput，这里只是为了
+                   * 让 React 不把 range 当作受控组件报警。 */
+                }}
+                title={`音量 ${Math.round((muted ? 0 : volume) * 100)}%`}
               />
             </div>
           </div>

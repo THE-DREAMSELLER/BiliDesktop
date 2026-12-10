@@ -368,26 +368,68 @@ video {
 }
 
 /* ---------- 音量 ---------- */
+/* ---------- 音量 ----------
+ *
+ * 踩过的坑：滑块原来是 width:0; opacity:0，只在 .volumeWrap:hover 时
+ * 展开到 72px。但「宽 0」的元素根本无法被鼠标命中 —— 用户把指针移到
+ * 音量按钮上，滑块开始展开，指针却已经不在展开后的区域里，
+ * hover 立刻失效、滑块缩回 0，于是鼠标永远拖不动，只能靠方向键调音量。
+ *
+ * 改成：滑块始终占位（宽度固定），只做透明度过渡。
+ * 悬停时变亮，可点击区域始终存在，鼠标可以直接拖动。
+ */
 .volumeWrap {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
 }
 
 .volumeSlider {
-  width: 0;
+  width: 72px;
   height: 4px;
-  opacity: 0;
-  transition:
-    width 0.2s,
-    opacity 0.2s;
+  opacity: 0.55;
+  transition: opacity 0.18s ease;
   accent-color: var(--pink);
   cursor: pointer;
+  /* 扩大可点击热区：滑块本体只有 4px 高，上下各补 6px */
+  padding: 6px 0;
+  box-sizing: content-box;
+  background: transparent;
 }
 
 .volumeWrap:hover .volumeSlider {
-  width: 72px;
   opacity: 1;
+}
+
+/* 拖动时保持完全可见（避免 hover 抖动导致透明度跳变） */
+.volumeSlider:active {
+  opacity: 1;
+}
+
+/* 更明显的滑块把手，方便精确拖动 */
+.volumeSlider::-webkit-slider-thumb {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--pink);
+  cursor: grab;
+  transition: transform 0.12s ease;
+}
+
+.volumeSlider::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}
+
+.volumeSlider::-webkit-slider-thumb:active {
+  cursor: grabbing;
+  transform: scale(1.25);
+}
+
+/* 窄屏（如刷视频页的迷你播放器）压缩宽度，但保持可拖动 */
+@media (max-width: 900px) {
+  .volumeSlider {
+    width: 56px;
+  }
 }
 
 /* ---------- 菜单 ---------- */

@@ -16,9 +16,11 @@ import { Player } from '../components/Player'
 import { Comments } from '../components/Comments'
 import { FavPicker } from '../components/FavPicker'
 import { CoinDialog } from '../components/CoinDialog'
+import { ChargeDialog } from '../components/ChargeDialog'
 import { NotInterestedDialog } from '../components/NotInterestedDialog'
 import { ErrorState, Spinner } from '../components/ui'
 import { parseVideoError } from '../lib/videoError'
+import { clearRememberedLiveRoom } from '../lib/liveMemory'
 import { useApp } from '../lib/context'
 import {
   setPluginHost,
@@ -26,14 +28,40 @@ import {
   setPluginDanmaku,
   setPluginTime
 } from '../lib/pluginRuntime'
-import { avatarUrl, buildQualities, formatCount, formatDuration, formatRelativeTime, imageUrl, resolveQuality, unwrap } from '../lib/format'
+import {
+  avatarUrl,
+  buildQualities,
+  formatCount,
+  formatDuration,
+  formatExact,
+  formatRelativeTime,
+  imageUrl,
+  resolveQuality,
+  unwrap
+} from '../lib/format'
 import styles from './Video.module.css'
 
+/** 连播目标：下一集 / 下一个分P / 相关推荐第一条 */
+type NextTarget = {
+  cid: number
+  bvid: string
+  aid: number
+  label: string
+  kind: 'episode' | 'page' | 'related'
+}
 export function VideoPage(): JSX.Element {
   const { bvid = '' } = useParams<{ bvid: string }>()
   const navigate = useNavigate()
   const { settings, user, toast, updateSettings, openLogin } = useApp()
   const [searchParams] = useSearchParams()
+
+  /* 进视频页 = 用户真的去看视频了，此时清掉直播间记忆。
+   * 这样「看视频 → 回直播分区」会回到房间列表（符合预期），
+   * 而「只是切到首页/热门 → 回直播分区」仍停留在原直播间。 */
+  useEffect(() => {
+    clearRememberedLiveRoom()
+  }, [])
+
   /**
    * 续播起点（秒）：来自 URL 的 ?t=123。
    * 历史页点击记录时带上观看进度，播放器据此从上次位置继续。
@@ -101,6 +129,14 @@ export function VideoPage(): JSX.Element {
   const [showNi, setShowNi] = useState(false)
   const [showFav, setShowFav] = useState(false)
   const [showCoin, setShowCoin] = useState(false)
+  const [showCharge, setShowCharge] = useState(false)
+  /** 用户本次会话里操作过哪些项 —— 这些项的统计数字改用精确显示，
+   * 让「我自己点的这一下」立刻可见（缩写格式会四舍五入看不出变化）。 */
+  const [touched, setTouched] = useState({
+    like: false,
+    coin: false,
+    favorite: false
+  })
   /** 弹幕加载失败提示（避免被误认为「该视频没有弹幕」） */
   const [danmakuError, setDanmakuError] = useState('')
 
@@ -306,18 +342,48 @@ export function VideoPage(): JSX.Element {
     }
   }, [detail])
 
-  /* ---------- 三连状态 ---------- */
+  /* ---------- 三连状态 ----------
+   *
+   * 踩过的坑：原来这个 useCallback 依赖整个 `detail` 对象，
+   * 而 detail 每次重新拉取都会变成新对象引用 → loadRelation 重建 →
+   * effect 重跑。表面上没问题，但实测出现过「接口返回 like:true，
+   * 页面却显示未点赞」的情况：
+   *   - 首次调用发生在 cookie/登录态刚就绪的窗口期，接口返回了
+   *     空的 relation（like:false）；
+   *   - 后续那次正确的调用因为 detail 引用没再变化而没被触发。
+   *
+   * 现在改成只依赖稳定的 `aid` 数字，并在拿到「全 false」这种
+   * 可疑结果时补一次重试 —— 已登录用户看自己的历史视频，
+   * 三项全 false 是可能的，但概率远低于首次请求踩到未就绪状态。
+   */
+  const relationAid = detail?.aid ?? 0
   const loadRelation = useCallback(async (): Promise<void> => {
-    if (!detail || !user) {
+    if (!relationAid || !user) {
       setRelation(null)
       return
     }
+    const fetchOnce = async (): Promise<{
+      like: boolean
+      coin: boolean
+      coinCount: number
+      favorite: boolean
+    }> => unwrap(await window.bili.relation(relationAid))
+
     try {
-      setRelation(unwrap(await window.bili.relation(detail.aid)))
+      let rel = await fetchOnce()
+      /* 全 false 时补一次：可能是首次请求赶在登录态就绪之前。
+       * 延迟 600ms 给 cookie 存储一点时间。 */
+      if (!rel.like && !rel.coin && !rel.favorite) {
+        await new Promise((r) => setTimeout(r, 600))
+        const retry = await fetchOnce()
+        // 重试拿到了任意一项 true，说明第一次确实是脏数据
+        if (retry.like || retry.coin || retry.favorite) rel = retry
+      }
+      setRelation(rel)
     } catch {
       setRelation(null)
     }
-  }, [detail, user])
+  }, [relationAid, user])
 
   useEffect(() => {
     void loadRelation()
@@ -459,6 +525,27 @@ export function VideoPage(): JSX.Element {
     return true
   }
 
+  /* ---------- 互动数字的本地即时更新 ----------
+   *
+   * 踩过的坑：点赞/投币/收藏只更新了 relation（按钮高亮），
+   * 但下面的「👍 点赞数 / 🪙 投币数 / ⭐ 收藏数」是直接读 detail.stat 的，
+   * 于是用户自己点了赞，数字纹丝不动，看起来像没生效。
+   *
+   * 这里做一个本地乐观更新：操作成功后按增量改 detail.stat，
+   * 让用户自己的行为立刻可见。不做轮询/实时同步 —— 那会让数字
+   * 在别人点赞时乱跳，反而干扰阅读。 */
+  const bumpStat = useCallback((delta: Partial<Record<'like' | 'coin' | 'favorite' | 'share', number>>): void => {
+    setDetail((d) => {
+      if (!d) return d
+      const next = { ...d, stat: { ...d.stat } }
+      for (const [k, v] of Object.entries(delta) as [keyof typeof delta, number][]) {
+        const cur = next.stat[k] ?? 0
+        next.stat[k] = Math.max(0, cur + v)
+      }
+      return next
+    })
+  }, [])
+
   const handleLike = async (): Promise<void> => {
     if (!detail || !requireLogin()) return
     const next = !(relation?.like ?? false)
@@ -470,6 +557,9 @@ export function VideoPage(): JSX.Element {
         coinCount: r?.coinCount ?? 0,
         favorite: r?.favorite ?? false
       }))
+      // 点赞数即时 +/-1
+      bumpStat({ like: next ? 1 : -1 })
+      setTouched((t) => ({ ...t, like: true }))
       toast(next ? '已点赞' : '已取消点赞', 'success')
     } catch (err) {
       toast((err as Error).message, 'error')
@@ -501,6 +591,19 @@ export function VideoPage(): JSX.Element {
       if (res.coin) parts.push('投币')
       if (res.fav) parts.push('收藏')
       toast(parts.length ? `一键三连成功：${parts.join(' + ')}` : '三连未生效（可能已达上限）', parts.length ? 'success' : 'info')
+      /* 三连的数字也要即时反映。用接口返回的布尔值判断实际生效了哪几项，
+       * 而不是盲目 +1 —— 已经点过赞时接口不会再算一次，数字也不该动。 */
+      const delta: Partial<Record<'like' | 'coin' | 'favorite', number>> = {}
+      if (res.like && !relation?.like) delta.like = 1
+      if (res.coin && !relation?.coin) delta.coin = 1
+      if (res.fav && !relation?.favorite) delta.favorite = 1
+      if (Object.keys(delta).length > 0) bumpStat(delta)
+      /* 三连动到的项全部切到精确显示 */
+      setTouched({
+        like: true,
+        coin: true,
+        favorite: true
+      })
       await loadRelation()
     } catch (err) {
       toast((err as Error).message, 'error')
@@ -671,23 +774,76 @@ export function VideoPage(): JSX.Element {
   /** 连播倒计时（秒）；null 表示未激活 */
   const [autoNextIn, setAutoNextIn] = useState<number | null>(null)
 
+  /* 倒计时归零时要跳的目标。
+   *
+   * 为什么要单独存一份：handleEnded 里兜底拉的推荐是异步的，
+   * setRelated 之后 nextEpisode 要等下一次渲染才更新，
+   * 而倒计时可能在同一拍就归零 —— 那时读 nextEpisode 还是 null，
+   * 于是「倒计时走完了却没跳」。这里把目标直接钉住，不依赖渲染时序。 */
+  const pendingNextRef = useRef<NextTarget | null>(null)
+
   /** 播完时的处理：有下一集则启动倒计时 */
   const handleEnded = useCallback((): void => {
     // 设置里可以关掉自动连播
-    if (nextEpisode && settings.autoNextEpisode !== false) {
-      setAutoNextIn(3)
-    } else {
+    if (settings.autoNextEpisode === false) {
       toast('播放完毕', 'info')
+      return
     }
-  }, [nextEpisode, settings.autoNextEpisode, toast])
+
+    // 已知下一集：直接钉住目标并启动倒计时
+    if (nextEpisode) {
+      pendingNextRef.current = nextEpisode
+      setAutoNextIn(3)
+      return
+    }
+
+    /* ---------- 为什么会出现「播放完毕」就停住 ----------
+     *
+     * nextEpisode 依赖 related（相关推荐），而 related 是异步拉的。
+     * 如果视频播完时它还没回来，nextEpisode 就是 null —— 于是只弹一句
+     * 「播放完毕」，没有任何后续动作。用户看到的就是「有的视频播完
+     * 还是直接停住」。
+     *
+     * 这里补一次兜底：nextEpisode 为空时主动去拉相关推荐，
+     * 拉到就启动倒计时；确实没有可用目标才提示播放完毕。
+     * 这样无论推荐接口慢多久，播完都不会「卡死在那里」。 */
+    void (async () => {
+      try {
+        const list = unwrap(await window.bili.related(bvid))
+        const first = list.find((v) => v.bvid && v.bvid !== bvid)
+        if (first) {
+          /* 目标直接钉进 ref，不等 setRelated 的渲染时序 ——
+           * 否则倒计时归零时 nextEpisode 可能还是 null，导致「倒计时走完
+           * 却没跳」。 */
+          pendingNextRef.current = {
+            cid: first.cid,
+            bvid: first.bvid,
+            aid: first.aid,
+            label: first.title,
+            kind: 'related'
+          }
+          setRelated((prev) => (prev.length > 0 ? prev : list))
+          setAutoNextIn(3)
+          toast('播放完毕，即将播放下一条推荐', 'info')
+        } else {
+          toast('播放完毕', 'info')
+        }
+      } catch {
+        // 推荐拉不到就老实提示，别让用户以为卡住了
+        toast('播放完毕', 'info')
+      }
+    })()
+  }, [nextEpisode, settings.autoNextEpisode, toast, bvid])
 
   /** 倒计时推进 */
   useEffect(() => {
     if (autoNextIn == null) return
     if (autoNextIn <= 0) {
-      // 切到下一集
-      const target = nextEpisode
+      /* 优先用钉住的目标；没有则退回 nextEpisode（用户手动触发倒计时时
+       * 走这条路径）。 */
+      const target = pendingNextRef.current ?? nextEpisode
       setAutoNextIn(null)
+      pendingNextRef.current = null
       if (target) {
         /* 跨稿件必须走路由跳转，不能只换 cid。
          *
@@ -818,7 +974,43 @@ export function VideoPage(): JSX.Element {
             </div>
           </div>
         )}
-        {playInfo && playInfo.videos.length > 0 ? (
+        {/* ---------- 充电专属：直接把播放器区域替换成充电引导 ----------
+         *
+         * 踩过的坑：原来充电专属视频照样走「取播放地址 → 失败 → 显示
+         * ⚠️ 无法获取播放地址」，而真正的「充电专属」提示被放在下方
+         * 信息区里。用户第一眼看到的是报错，往下滚才看到原因 ——
+         * 位置太靠下，而且「无法获取播放地址」这个说法完全误导，
+         * 让人以为是软件坏了。
+         *
+         * 现在充电专属时播放器区域直接显示遮罩式引导，占满画面、
+         * 居中说明原因，并把「去充电」放在最显眼的位置。 */}
+        {isChargeOnly && detail ? (
+          <div className={styles.chargeOverlay}>
+            <div className={styles.chargeCard}>
+              <div className={styles.chargeIconBig}>⚡</div>
+              <h2 className={styles.chargeTitle}>充电专属视频</h2>
+              <p className={styles.chargeDesc}>
+                该视频仅 UP 主「{detail.owner.name}」的充电粉丝可观看
+                {detail.upowerPreview ? `，可试看前 ${formatDuration(detail.upowerPreview)}` : ''}
+              </p>
+              <div className={styles.chargeBtns}>
+                <button className={styles.chargePrimary} onClick={() => setShowCharge(true)}>
+                  ⚡ 立即充电
+                </button>
+                <button
+                  className={styles.chargeSecondary}
+                  onClick={() =>
+                    void window.bili.window.openExternal(
+                      `https://space.bilibili.com/${detail.owner.mid}/upower`
+                    )
+                  }
+                >
+                  在浏览器打开
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : playInfo && playInfo.videos.length > 0 ? (
           <Player
             key={`${detail.bvid}_${cid}`}
             playInfo={playInfo}
@@ -875,29 +1067,9 @@ export function VideoPage(): JSX.Element {
         <div className={styles.main}>
           <h1 className={styles.title}>{detail.title}</h1>
 
-          {/* 充电专属提示：非充电用户看到的是「充电专属」而非普通视频 */}
-          {isChargeOnly && (
-            <div className={styles.chargeBanner}>
-              <span className={styles.chargeIcon}>⚡</span>
-              <div className={styles.chargeText}>
-                <b>充电专属视频</b>
-                <span>
-                  该视频仅 UP 主「{detail.owner.name}」的充电粉丝可观看
-                  {detail.upowerPreview ? `，可试看前 ${formatDuration(detail.upowerPreview)}` : ''}
-                </span>
-              </div>
-              <button
-                className={styles.chargeBtn}
-                onClick={() =>
-                  void window.bili.window.openExternal(
-                    `https://space.bilibili.com/${detail.owner.mid}/upower`
-                  )
-                }
-              >
-                去充电
-              </button>
-            </div>
-          )}
+          {/* 充电专属提示已在播放器区域以遮罩形式展示，
+           * 这里不再重复一条横幅 —— 原来横幅在标题下方，位置太靠下，
+           * 用户看到的是播放器里的「无法获取播放地址」，往下滚才看到原因。 */}
 
           {/* 画质权限提示（选了大会员画质但无权限 / 被静默降级） */}
           {qualityNotice && (
@@ -928,9 +1100,23 @@ export function VideoPage(): JSX.Element {
           <div className={styles.metaBar}>
             <span className={styles.metaItem}>▶ {formatCount(detail.stat.view)}</span>
             <span className={styles.metaItem}>💬 {formatCount(detail.stat.danmaku)}</span>
-            <span className={styles.metaItem}>👍 {formatCount(detail.stat.like)}</span>
-            <span className={styles.metaItem}>🪙 {formatCount(detail.stat.coin)}</span>
-            <span className={styles.metaItem}>⭐ {formatCount(detail.stat.favorite)}</span>
+            {/* 用户自己点过赞/投过币/收藏过的项，改用精确数字。
+             * 原因：formatCount 会把 3000317 显示成「300.0万」，
+             * 用户点赞后变成 3000318，四舍五入还是 300.0万 ——
+             * 数字纹丝不动，用户会以为操作没生效。
+             * 精确显示虽然长，但能让「我自己这一下」立即可见。 */}
+            <span className={styles.metaItem}>
+              👍 {touched.like ? formatExact(detail.stat.like) : formatCount(detail.stat.like)}
+            </span>
+            <span className={styles.metaItem}>
+              🪙 {touched.coin ? formatExact(detail.stat.coin) : formatCount(detail.stat.coin)}
+            </span>
+            <span className={styles.metaItem}>
+              ⭐{' '}
+              {touched.favorite
+                ? formatExact(detail.stat.favorite)
+                : formatCount(detail.stat.favorite)}
+            </span>
             <span className={styles.pubdate}>{formatRelativeTime(detail.pubdate)}</span>
           </div>
 
@@ -1200,6 +1386,12 @@ export function VideoPage(): JSX.Element {
           coinCount={relation?.coinCount ?? 0}
           onClose={() => setShowCoin(false)}
           onDone={() => {
+            /* 投币成功：数字即时 +1（之前只 loadRelation，
+             * 下面的投币数要等下次进页面才更新）。 */
+            if (!relation?.coin) {
+              bumpStat({ coin: 1 })
+              setTouched((t) => ({ ...t, coin: true }))
+            }
             void loadRelation()
           }}
         />
@@ -1210,6 +1402,12 @@ export function VideoPage(): JSX.Element {
           aid={detail.aid}
           onClose={() => setShowFav(false)}
           onDone={() => {
+            /* 收藏成功：数字即时 +1（之前只改了 relation.favorite，
+             * 下面的收藏数不动）。 */
+            if (!relation?.favorite) {
+              bumpStat({ favorite: 1 })
+              setTouched((t) => ({ ...t, favorite: true }))
+            }
             setRelation((r) => ({
               like: r?.like ?? false,
               coin: r?.coin ?? false,
@@ -1217,6 +1415,21 @@ export function VideoPage(): JSX.Element {
               favorite: true
             }))
             void loadRelation()
+          }}
+        />
+      )}
+
+      {/* 站内充电弹窗 */}
+      {showCharge && detail && (
+        <ChargeDialog
+          upMid={detail.owner.mid}
+          upName={detail.owner.name}
+          aid={detail.aid}
+          onClose={() => setShowCharge(false)}
+          onDone={() => {
+            /* 充电成功后重新拉详情：isUpowerPlay 会变成 true，
+             * 充电遮罩随之消失，播放地址也能正常获取。 */
+            void loadDetail()
           }}
         />
       )}
