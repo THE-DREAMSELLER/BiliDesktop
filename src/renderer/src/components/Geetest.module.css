@@ -9,8 +9,10 @@
 .container {
   width: 100%;
   min-height: 40px;
-  display: flex;
-  justify-content: center;
+  /* 不能用 flex —— 极验面板内部用绝对定位和固定宽度布局，
+   * 父级 flex 会参与尺寸计算，导致按钮被压扁或点击区域错位。
+   * 用 block 让极验自己完全掌控内部布局。 */
+  display: block;
 }
 
 .loading {

@@ -116,18 +116,22 @@ export function LoginModal({ onClose }: { onClose: () => void }): JSX.Element {
     }
   }
 
+  /** 拉取一组新的极验参数（gt/challenge） */
+  const refreshCaptcha = useCallback(async (): Promise<void> => {
+    try {
+      const res = unwrap(await window.bili.login.captcha())
+      setSmsCaptcha({ token: res.token, gt: res.gt, challenge: res.challenge })
+      setSmsGeetest(null)
+    } catch (err) {
+      toast((err as Error).message, 'error')
+    }
+  }, [toast])
+
   /** 切换到短信登录时，获取极验参数 */
   useEffect(() => {
     if (tab !== 'sms' || smsCaptcha) return
-    void (async () => {
-      try {
-        const res = unwrap(await window.bili.login.captcha())
-        setSmsCaptcha({ token: res.token, gt: res.gt, challenge: res.challenge })
-      } catch (err) {
-        toast((err as Error).message, 'error')
-      }
-    })()
-  }, [tab, smsCaptcha, toast])
+    void refreshCaptcha()
+  }, [tab, smsCaptcha, refreshCaptcha])
 
   /** 倒计时 */
   useEffect(() => {
@@ -304,6 +308,7 @@ export function LoginModal({ onClose }: { onClose: () => void }): JSX.Element {
             {/* 极验人机验证 */}
             {smsCaptcha && !smsGeetest && (
               <Geetest
+                key={smsCaptcha.challenge}
                 gt={smsCaptcha.gt}
                 challenge={smsCaptcha.challenge}
                 onSuccess={(r) => {
@@ -311,6 +316,7 @@ export function LoginModal({ onClose }: { onClose: () => void }): JSX.Element {
                   toast('验证通过', 'success')
                 }}
                 onError={(msg) => toast(msg, 'error')}
+                onNeedRefresh={() => void refreshCaptcha()}
               />
             )}
             {smsGeetest && <div className={styles.smsVerified}>✓ 人机验证已通过</div>}

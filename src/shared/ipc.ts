@@ -112,6 +112,7 @@ export const IPC = {
   DOWNLOAD_LIST: 'download:list',
   DOWNLOAD_REMOVE: 'download:remove',
   DOWNLOAD_CLEAR_FINISHED: 'download:clear-finished',
+  DOWNLOAD_FFMPEG_STATUS: 'download:ffmpeg-status',
 
   // ---- 设置 ----
   SETTINGS_GET: 'settings:get',

@@ -814,3 +814,15 @@ export interface PlayProgress {
   /** 最后更新时间（毫秒时间戳） */
   updatedAt: number
 }
+
+/** ffmpeg 可用性诊断结果（设置页展示用） */
+export interface FfmpegStatus {
+  /** 是否真的能执行 */
+  available: boolean
+  /** 实际使用的可执行路径 */
+  path: string | null
+  /** 来源：bundled = 安装包内置，custom = 用户指定，path = 系统 PATH */
+  source: 'bundled' | 'custom' | 'path' | 'none'
+  /** ffmpeg 版本号（可用时） */
+  version?: string
+}

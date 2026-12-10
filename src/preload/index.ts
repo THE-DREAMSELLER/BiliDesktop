@@ -14,6 +14,7 @@ import type {
   FollowUser,
   AtMsg,
   CacheSize,
+  FfmpegStatus,
   PlayProgress,
   LikeMsg,
   MsgItem,
@@ -240,6 +241,7 @@ const api = {
     list: () => invoke<DownloadTask[]>(IPC.DOWNLOAD_LIST),
     remove: (id: string) => invoke<boolean>(IPC.DOWNLOAD_REMOVE, id),
     clearFinished: () => invoke<number>(IPC.DOWNLOAD_CLEAR_FINISHED),
+    ffmpegStatus: () => invoke<FfmpegStatus>(IPC.DOWNLOAD_FFMPEG_STATUS),
     onProgress: (cb: (task: DownloadTask) => void): (() => void) => {
       const handler = (_e: Electron.IpcRendererEvent, task: DownloadTask): void => cb(task)
       ipcRenderer.on(IPC.DOWNLOAD_PROGRESS, handler)

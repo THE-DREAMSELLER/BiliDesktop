@@ -11,7 +11,7 @@ import { spawn } from 'child_process'
 import { Readable, PassThrough } from 'stream'
 import { pipeline } from 'stream/promises'
 import { app } from 'electron'
-import type { DownloadTask, PlayInfo } from '../shared/types'
+import type { DownloadTask, FfmpegStatus, PlayInfo } from '../shared/types'
 import { getCookieHeader, UA } from './bili/http'
 import { getSettings } from './settings'
 
@@ -229,6 +229,56 @@ export function hasFfmpeg(): Promise<boolean> {
       resolve(false)
     }
   })
+}
+
+/**
+ * 查询 ffmpeg 状态。
+ *
+ * 用户反馈「安装后不知道下载合并能不能用」—— 之前没有任何界面能看到
+ * ffmpeg 到底有没有、在哪。这里把路径、来源、版本一并返回给设置页。
+ */
+export async function getFfmpegStatus(): Promise<FfmpegStatus> {
+  const bin = resolveFfmpeg()
+
+  /* 判断来源：内置路径 vs 用户配置 vs PATH */
+  let source: FfmpegStatus['source'] = 'none'
+  try {
+    const cfg = getSettings().ffmpegPath
+    if (cfg && bin === cfg) source = 'custom'
+    else if (bin && bin !== 'ffmpeg') source = 'bundled'
+    else if (bin === 'ffmpeg') source = 'path'
+  } catch {
+    /* 忽略 */
+  }
+
+  if (!bin) return { available: false, path: null, source: 'none' }
+
+  const version = await new Promise<string | undefined>((resolve) => {
+    try {
+      const p = spawn(bin, ['-version'], { windowsHide: true })
+      let out = ''
+      p.stdout.on('data', (d) => {
+        out += d.toString()
+        if (out.length > 2000) out = out.slice(0, 2000)
+      })
+      p.on('error', () => resolve(undefined))
+      p.on('exit', (code) => {
+        if (code !== 0) return resolve(undefined)
+        // 首行形如 "ffmpeg version N-92722-gf22fcd4483 Copyright ..."
+        const m = out.match(/ffmpeg version (\S+)/i)
+        resolve(m ? m[1] : 'unknown')
+      })
+    } catch {
+      resolve(undefined)
+    }
+  })
+
+  return {
+    available: version !== undefined,
+    path: bin,
+    source: version === undefined ? 'none' : source,
+    version
+  }
 }
 
 /** 调用 ffmpeg 合并音视频 */

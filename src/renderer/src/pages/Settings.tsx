@@ -2,7 +2,7 @@
  * 设置页：账号 / 外观 / 播放 / 弹幕 / 下载 / 窗口行为 / 屏蔽管理（黑名单）
  */
 import { useCallback, useEffect, useState } from 'react'
-import type { CacheSize } from '../../../shared/types'
+import type { CacheSize, FfmpegStatus } from '../../../shared/types'
 import { useApp } from '../lib/context'
 import { avatarUrl, formatBytes, formatRelativeTime, unwrap } from '../lib/format'
 import { clearPageCache } from '../lib/pageCache'
@@ -57,6 +57,42 @@ export function SettingsPage(): JSX.Element {
       setCacheBusy(false)
     }
   }, [cacheBusy, toast])
+
+  /* ---------- ffmpeg 状态 ----------
+   * 用户反馈「安装后不知道下载合并能不能用」，所以把真实探测结果展示出来，
+   * 而不是写死一句「已内置」。 */
+  const [ffmpegStatus, setFfmpegStatus] = useState<FfmpegStatus | null>(null)
+  const [ffmpegChecking, setFfmpegChecking] = useState(false)
+
+  const refreshFfmpegStatus = useCallback(async (): Promise<void> => {
+    setFfmpegChecking(true)
+    try {
+      const r = await window.bili.download.ffmpegStatus()
+      if (r.ok) setFfmpegStatus(r.data)
+    } catch {
+      /* 保持 null，界面显示「检测中」 */
+    } finally {
+      setFfmpegChecking(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void refreshFfmpegStatus()
+  }, [refreshFfmpegStatus])
+
+  /** ffmpeg 来源的中文说明 */
+  const ffmpegSourceLabel = (source: FfmpegStatus['source']): string => {
+    switch (source) {
+      case 'bundled':
+        return '安装包内置'
+      case 'custom':
+        return '自定义路径'
+      case 'path':
+        return '系统 PATH'
+      default:
+        return '未找到'
+    }
+  }
 
   /** 执行退出登录 */
   const doLogout = async (): Promise<void> => {
@@ -432,7 +468,25 @@ export function SettingsPage(): JSX.Element {
             更改
           </button>
         </div>
-        <p className={styles.hintText}>ffmpeg 已内置，下载后会自动合并为 MP4。</p>
+        {/* ffmpeg 状态：不再写死「已内置」，而是真实探测后展示 */}
+        <div className={styles.row}>
+          <span className={styles.label}>ffmpeg</span>
+          <code className={styles.path}>
+            {ffmpegStatus === null
+              ? '检测中…'
+              : ffmpegStatus.available
+                ? `${ffmpegStatus.version || '已就绪'} · ${ffmpegSourceLabel(ffmpegStatus.source)}`
+                : '未找到（下载将无法合并音视频）'}
+          </code>
+          <button className={styles.chip} onClick={() => void refreshFfmpegStatus()} disabled={ffmpegChecking}>
+            {ffmpegChecking ? '检测中…' : '重新检测'}
+          </button>
+        </div>
+        <p className={styles.hintText}>
+          {ffmpegStatus?.available
+            ? '音视频合并已就绪，下载高清视频会自动合并为 MP4。'
+            : '缺少 ffmpeg 时只能保存分离的音视频文件。安装版已内置，若显示未找到请重新安装。'}
+        </p>
       </section>
 
       {/* ---------- 插件 ---------- */}

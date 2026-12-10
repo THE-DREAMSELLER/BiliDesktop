@@ -26,7 +26,14 @@ import { fetchEmotes } from './bili/emotes'
 import { fetchLiveSubtitle } from './bili/liveSubtitle'
 import { getOrCreateDanmuClient, closeDanmuClient, closeAllDanmuClients } from './bili/liveDanmu'
 import { BiliApiError, getCookieHeader } from './bili/http'
-import { cancelDownload, startDownload, refreshTaskFiles, removeTask, clearFinishedTasks } from './download'
+import {
+  cancelDownload,
+  startDownload,
+  refreshTaskFiles,
+  removeTask,
+  clearFinishedTasks,
+  getFfmpegStatus
+} from './download'
 import { getSettings, saveSettings } from './settings'
 import {
   scanPlugins,
@@ -393,6 +400,7 @@ export function registerIpcHandlers(getWindow: WindowGetter): void {
 
   ipcMain.handle(IPC.DOWNLOAD_CLEAR_FINISHED, () => safe(async () => clearFinishedTasks()))
 
+  ipcMain.handle(IPC.DOWNLOAD_FFMPEG_STATUS, () => safe(async () => getFfmpegStatus()))
   ipcMain.handle(IPC.DOWNLOAD_OPEN_DIR, (_e, filePath?: string) =>
     safe(async () => {
       const settings = getSettings()

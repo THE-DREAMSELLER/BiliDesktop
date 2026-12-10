@@ -14,6 +14,16 @@ interface Props {
   onSuccess: (result: { validate: string; seccode: string }) => void
   /** 验证失败/关闭回调 */
   onError?: (msg: string) => void
+  /**
+   * 挑战码过期时回调，让父组件重新拉一组 gt/challenge。
+   *
+   * 极验的 challenge 是**一次性**的：服务端只用一次、且有效期很短
+   * （约 1 分钟）。用户切到短信登录后如果先慢慢填手机号，
+   * 等他点「请完成验证」时 challenge 早就过期了，
+   * 极验抛 `GeetestError: old challenge` —— 表现就是**点了没反应**。
+   * 这里把错误上抛，父组件换新 challenge 后组件会重新初始化。
+   */
+  onNeedRefresh?: () => void
 }
 
 declare global {
@@ -36,11 +46,13 @@ interface GeetestCaptcha {
   destroy?: () => void
 }
 
-export function Geetest({ gt, challenge, onSuccess, onError }: Props): JSX.Element {
+export function Geetest({ gt, challenge, onSuccess, onError, onNeedRefresh }: Props): JSX.Element {
   const containerRef = useRef<HTMLDivElement>(null)
   const captchaRef = useRef<GeetestCaptcha | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  /** 已因 challenge 过期而自动刷新过几次（防止无限循环） */
+  const refreshCountRef = useRef(0)
 
   const loadScript = useCallback((src: string): Promise<void> => {
     return new Promise((resolve, reject) => {
@@ -60,6 +72,10 @@ export function Geetest({ gt, challenge, onSuccess, onError }: Props): JSX.Eleme
 
   useEffect(() => {
     let cancelled = false
+    /* 每次换新 challenge 都重置重试计数 ——
+     * 计数是「这一轮 challenge 连续过期几次」，
+     * 不该跨 challenge 累积（否则刷新几次后就再也不自愈了）。 */
+    refreshCountRef.current = 0
 
     const init = async (): Promise<void> => {
       try {
@@ -137,7 +153,24 @@ export function Geetest({ gt, challenge, onSuccess, onError }: Props): JSX.Eleme
               }
             })
             captcha.onError((err) => {
-              onError?.(typeof err === 'string' ? err : '验证失败，请重试')
+              const msg = typeof err === 'string' ? err : String((err as Error)?.message || err || '')
+              /* challenge 过期：自动换一组参数重新初始化。
+               *
+               * 极验的 challenge 一次性且有效期短，用户填手机号慢一点就会过期。
+               * 不自动重试的话，用户看到的只是「点了没反应」，完全不知道
+               * 该怎么办 —— 这也是这次用户反馈的问题。
+               *
+               * 限制最多自动重试 2 次，避免服务端持续异常时无限循环。 */
+              if (/old\s*challenge/i.test(msg) && refreshCountRef.current < 2) {
+                refreshCountRef.current += 1
+                setError('')
+                setLoading(true)
+                captchaRef.current?.destroy?.()
+                captchaRef.current = null
+                onNeedRefresh?.()
+                return
+              }
+              onError?.(msg || '验证失败，请重试')
             })
             captcha.onClose(() => {
               onError?.('验证已关闭')
