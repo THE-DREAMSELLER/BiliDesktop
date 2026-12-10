@@ -104,7 +104,7 @@ export function DynamicDetailPage(): JSX.Element {
         {item.video && (
           <div className={styles.videoCard} onClick={() => navigate(`/video/${item.video!.bvid}`)}>
             <div className={styles.videoCover}>
-              <img src={imageUrl(item.video.cover, 480)} alt={item.video.title} />
+              <img src={imageUrl(item.video.cover, 480)} alt={item.video.title} loading="lazy"/>
               {item.video.duration && <span className={styles.duration}>{item.video.duration}</span>}
             </div>
             <div className={styles.videoInfo}>

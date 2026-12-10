@@ -285,7 +285,7 @@ export function PlaylistPage(): JSX.Element {
                 {current.title}
               </h1>
               <div className={styles.meta}>
-                <img src={avatarUrl(current.owner.face ?? '', 48)} alt="" />
+                <img src={avatarUrl(current.owner.face ?? '', 48)} alt="" loading="lazy"/>
                 <span className={styles.metaName}>{current.owner.name}</span>
                 <span className={styles.metaDot}>·</span>
                 <span>{formatRelativeTime(current.pubdate)}</span>

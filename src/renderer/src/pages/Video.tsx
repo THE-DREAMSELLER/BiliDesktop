@@ -63,10 +63,23 @@ export function VideoPage(): JSX.Element {
   }, [])
 
   /**
-   * 续播起点（秒）：来自 URL 的 ?t=123。
-   * 历史页点击记录时带上观看进度，播放器据此从上次位置继续。
+   * 续播起点（秒）。
+   *
+   * 两个来源，优先级从高到低：
+   *   1. URL 的 `?t=123` —— 用户从历史页/收藏页点进来时明确要跳到那里
+   *   2. 本地记录的播放进度 —— 用户直接打开某个视频时自动续上
+   *
+   * 第 2 条是「跨会话续播」：关掉软件再打开、甚至重装后，
+   * 本地进度文件还在，点开同一个视频就能接着看。
+   *
+   * 为什么不在 Player 里查：Player 的 startTime 是「挂载时的初始进度，
+   * 一条视频只应用一次」。如果让它自己异步查进度再跳，会和
+   * 「切画质时恢复进度」的 resumeTimeRef 机制打架。在父级统一算好
+   * 再传下去，语义最清晰。
+   *
+   * 注意：`localStartAt` 的查询放在下面 cid 声明之后（需要 cid 才能查）。
    */
-  const startAt = useMemo(() => {
+  const urlStartAt = useMemo(() => {
     const raw = searchParams.get('t')
     const n = raw ? Number(raw) : 0
     return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0
@@ -76,6 +89,39 @@ export function VideoPage(): JSX.Element {
   const [playInfo, setPlayInfo] = useState<PlayInfo | null>(null)
   const [danmaku, setDanmaku] = useState<DanmakuItem[]>([])
   const [cid, setCid] = useState<number>(0)
+
+  /** 本地记录的上次播放位置（cid 就绪后才有值） */
+  const [localStartAt, setLocalStartAt] = useState(0)
+
+  /* cid 确定后查一次本地续播进度。
+   *
+   * 只在「URL 没指定进度」时才查 —— 用户从历史页明确点了「从 12:34
+   * 继续」时，不该被本地记录覆盖。
+   *
+   * 依赖里带上 bvid：同一页面内切换到另一个视频（自动连播）时，
+   * cid 会变、bvid 也会变，两个都要触发重新查询。 */
+  useEffect(() => {
+    if (urlStartAt > 0 || !cid || !bvid) {
+      setLocalStartAt(0)
+      return
+    }
+    let cancelled = false
+    void (async () => {
+      try {
+        const r = await window.bili.playProgress.get({ bvid, cid })
+        if (!cancelled && r.ok && r.data) setLocalStartAt(r.data.position)
+      } catch {
+        /* 查不到就从 0 开始，不影响播放 */
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [bvid, cid, urlStartAt])
+
+  /** 实际传给播放器的续播起点 */
+  const startAt = urlStartAt > 0 ? urlStartAt : localStartAt
+
   /** 当前视频 aid（弹幕新接口需要，用 ref 让 loadPlay 能读到最新值） */
   const aidRef = useRef<number>(0)
   /** 当前视频真实 bvid（路由可能是 av 号，用 ref 保证 loadPlay 拿到正确的 BV 号） */
@@ -785,6 +831,77 @@ export function VideoPage(): JSX.Element {
     return null
   }, [detail, cid, seasonEpisodes, related])
 
+  /**
+   * 上一集。与 `nextEpisode` 对称，但**不**用相关推荐兜底 ——
+   * 「上一个」跳到一个用户没预期的视频是很怪的体验。
+   */
+  const prevEpisode = useMemo(() => {
+    if (!detail) return null
+    if (seasonEpisodes.length > 0) {
+      const idx = seasonEpisodes.findIndex((e) => e.cid === cid)
+      if (idx > 0) {
+        const ep = seasonEpisodes[idx - 1]
+        return {
+          cid: ep.cid,
+          bvid: ep.bvid,
+          aid: ep.aid,
+          label: ep.title || `第 ${idx} 集`
+        }
+      }
+      return null
+    }
+    const pages = detail.pages ?? []
+    const pIdx = pages.findIndex((p) => p.cid === cid)
+    if (pIdx > 0) {
+      const p = pages[pIdx - 1]
+      return {
+        cid: p.cid,
+        bvid: detail.bvid,
+        aid: detail.aid,
+        label: p.part || `P${p.page}`
+      }
+    }
+    return null
+  }, [detail, cid, seasonEpisodes])
+
+  /**
+   * 切到某一集。合集内每一集是独立稿件（bvid 不同），
+   * 分P 则是同一稿件换 cid —— 两种情况处理方式不同。
+   */
+  const switchEpisode = useCallback(
+    (t: { cid: number; bvid: string }): void => {
+      if (detail && t.bvid && t.bvid !== detail.bvid) {
+        navigate(`/video/${t.bvid}`)
+      } else {
+        setCid(t.cid)
+        /* 手动切集时清掉倒计时，避免「切了下一集又被倒计时跳一次」 */
+        setAutoNextIn(null)
+        pendingNextRef.current = null
+      }
+    },
+    [detail, navigate]
+  )
+
+  /** 媒体键 / 播放器按钮：下一集 */
+  const goNext = useCallback((): void => {
+    const t = nextEpisode
+    if (!t) {
+      toast('已经是最后一集了', 'info')
+      return
+    }
+    switchEpisode(t)
+  }, [nextEpisode, switchEpisode, toast])
+
+  /** 媒体键 / 播放器按钮：上一集 */
+  const goPrev = useCallback((): void => {
+    const t = prevEpisode
+    if (!t) {
+      toast('已经是第一集了', 'info')
+      return
+    }
+    switchEpisode(t)
+  }, [prevEpisode, switchEpisode, toast])
+
   /** 连播倒计时（秒）；null 表示未激活 */
   const [autoNextIn, setAutoNextIn] = useState<number | null>(null)
 
@@ -1048,6 +1165,8 @@ export function VideoPage(): JSX.Element {
             onToggleHiRes={() => void updateSettings({ hiResAudio: settings.hiResAudio === false })}
             onEnded={handleEnded}
             onProgress={(t, d) => setPluginTime(t, d)}
+            onNext={nextEpisode ? goNext : undefined}
+            onPrev={prevEpisode ? goPrev : undefined}
             onControlsHiddenChange={setCursorHidden}
             /* 倒计时浮层出现时强制显示控制栏与光标，
              * 否则用户看不到鼠标指针，无法准确点击「立即播放/取消」 */
@@ -1361,7 +1480,7 @@ export function VideoPage(): JSX.Element {
           </div>
 
           <div className={styles.coverCard}>
-            <img src={imageUrl(detail.cover, 480)} alt="封面" />
+            <img src={imageUrl(detail.cover, 480)} alt="封面" loading="lazy"/>
           </div>
 
           <button className={styles.backBtn} onClick={() => navigate(-1)}>

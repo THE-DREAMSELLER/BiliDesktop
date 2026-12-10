@@ -185,8 +185,22 @@ export const IPC = {
   WINDOW_CLOSE_RESULT: 'window:close-result',
   /** 主进程通知渲染进程：窗口已隐藏到托盘，请暂停播放 */
   WINDOW_HIDDEN_PAUSE: 'window:hidden-pause',
-  /** 托盘菜单：暂停 / 继续播放 */
-  WINDOW_TOGGLE_PLAY: 'window:toggle-play'
+  /** 托盘菜单 / 媒体键：暂停 / 继续播放 */
+  WINDOW_TOGGLE_PLAY: 'window:toggle-play',
+  /** 媒体键：下一集 */
+  WINDOW_MEDIA_NEXT: 'window:media-next',
+  /** 媒体键：上一集 */
+  WINDOW_MEDIA_PREV: 'window:media-prev',
+  /** 查询缓存占用（字节）：图片缓存、HTTP 缓存等 */
+  APP_CACHE_SIZE: 'app:cache-size',
+  /** 清空缓存 */
+  APP_CACHE_CLEAR: 'app:cache-clear',
+  /** 读取本地播放进度（跨会话续播） */
+  PLAY_PROGRESS_GET: 'play:progress-get',
+  /** 记录本地播放进度 */
+  PLAY_PROGRESS_SAVE: 'play:progress-save',
+  /** 清除某视频的本地播放进度 */
+  PLAY_PROGRESS_CLEAR: 'play:progress-clear'
 } as const
 
 export type IpcChannel = (typeof IPC)[keyof typeof IPC]

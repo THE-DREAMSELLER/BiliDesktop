@@ -1,9 +1,11 @@
 /**
  * 设置页：账号 / 外观 / 播放 / 弹幕 / 下载 / 窗口行为 / 屏蔽管理（黑名单）
  */
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import type { CacheSize } from '../../../shared/types'
 import { useApp } from '../lib/context'
-import { avatarUrl, formatRelativeTime, unwrap } from '../lib/format'
+import { avatarUrl, formatBytes, formatRelativeTime, unwrap } from '../lib/format'
+import { clearPageCache } from '../lib/pageCache'
 import { PluginPanel } from '../components/PluginPanel'
 import { AboutPanel } from '../components/About'
 import { PluginMarket } from '../components/PluginMarket'
@@ -15,6 +17,46 @@ export function SettingsPage(): JSX.Element {
   /** 退出登录二次确认 */
   const [logoutConfirm, setLogoutConfirm] = useState(false)
   const [logoutBusy, setLogoutBusy] = useState(false)
+
+  /* ---------- 缓存管理 ----------
+   * 进设置页时读一次大小；用户也可以手动刷新。
+   * 不做定时轮询 —— 缓存不会自己暴涨，多一次轮询反而增加开销。 */
+  const [cacheSize, setCacheSize] = useState<CacheSize | null>(null)
+  const [cacheBusy, setCacheBusy] = useState(false)
+
+  const refreshCacheSize = useCallback(async (): Promise<void> => {
+    try {
+      const r = await window.bili.cache.size()
+      if (r.ok) setCacheSize(r.data)
+    } catch {
+      /* 读不到就保持 null，界面显示「读取中」 */
+    }
+  }, [])
+
+  useEffect(() => {
+    void refreshCacheSize()
+  }, [refreshCacheSize])
+
+  const handleClearCache = useCallback(async (): Promise<void> => {
+    if (cacheBusy) return
+    setCacheBusy(true)
+    try {
+      const r = await window.bili.cache.clear()
+      if (r.ok) {
+        setCacheSize(r.data)
+        /* 渲染层的页面数据缓存也要清 —— 那是模块作用域的 Map，
+         * 主进程够不着。不清的话，清完缓存回到首页还是旧列表。 */
+        clearPageCache()
+        toast('缓存已清理', 'success')
+      } else {
+        toast(r.error || '清理失败', 'error')
+      }
+    } catch (err) {
+      toast((err as Error).message || '清理失败', 'error')
+    } finally {
+      setCacheBusy(false)
+    }
+  }, [cacheBusy, toast])
 
   /** 执行退出登录 */
   const doLogout = async (): Promise<void> => {
@@ -339,6 +381,35 @@ export function SettingsPage(): JSX.Element {
             ))}
           </div>
         </div>
+      </section>
+
+      {/* ---------- 缓存 ---------- */}
+      <section className={styles.card}>
+        <h2 className={styles.cardTitle}>缓存</h2>
+        <div className={styles.row}>
+          <span className={styles.label}>已占用</span>
+          <code className={styles.path}>
+            {cacheSize === null ? '读取中…' : cacheSize.total > 0 ? formatBytes(cacheSize.total) : '暂无缓存'}
+          </code>
+          <button
+            className={styles.chip}
+            onClick={() => void refreshCacheSize()}
+            disabled={cacheBusy}
+          >
+            刷新
+          </button>
+          <button
+            className={`${styles.chip} ${cacheBusy ? styles.chipBusy : ''}`}
+            onClick={() => void handleClearCache()}
+            disabled={cacheBusy}
+          >
+            {cacheBusy ? '清理中…' : '清理缓存'}
+          </button>
+        </div>
+        <p className={styles.hintText}>
+          缓存包括封面图、头像等图片数据。<strong>清理不会退出登录</strong>
+          ，也不影响你的设置和观看记录。
+        </p>
       </section>
 
       {/* ---------- 下载 ---------- */}

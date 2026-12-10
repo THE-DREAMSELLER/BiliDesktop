@@ -921,8 +921,7 @@ function DanmakuText({ text, emotes }: { text: string; emotes: EmoteMap | null }
             src={s.url}
             alt={s.key}
             title={s.key}
-            referrerPolicy="no-referrer"
-          />
+            referrerPolicy="no-referrer" loading="lazy"/>
         )
       )}
     </>

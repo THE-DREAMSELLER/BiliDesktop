@@ -13,6 +13,8 @@ import type {
   FollowState,
   FollowUser,
   AtMsg,
+  CacheSize,
+  PlayProgress,
   LikeMsg,
   MsgItem,
   MsgSession,
@@ -390,7 +392,39 @@ const api = {
       const handler = (): void => cb()
       ipcRenderer.on(IPC.WINDOW_TOGGLE_PLAY, handler)
       return () => ipcRenderer.removeListener(IPC.WINDOW_TOGGLE_PLAY, handler)
+    },
+    /** 媒体键：下一集 */
+    onMediaNext: (cb: () => void) => {
+      const handler = (): void => cb()
+      ipcRenderer.on(IPC.WINDOW_MEDIA_NEXT, handler)
+      return () => ipcRenderer.removeListener(IPC.WINDOW_MEDIA_NEXT, handler)
+    },
+    /** 媒体键：上一集 */
+    onMediaPrev: (cb: () => void) => {
+      const handler = (): void => cb()
+      ipcRenderer.on(IPC.WINDOW_MEDIA_PREV, handler)
+      return () => ipcRenderer.removeListener(IPC.WINDOW_MEDIA_PREV, handler)
     }
+  },
+
+  cache: {
+    /** 查询缓存占用（字节）。拿不到时返回 0 */
+    size: () => invoke<CacheSize>(IPC.APP_CACHE_SIZE),
+    /** 清空缓存。**不会清 Cookie / localStorage，不会掉登录态** */
+    clear: () => invoke<CacheSize>(IPC.APP_CACHE_CLEAR)
+  },
+
+  /** 本地播放进度（跨会话续播）。纯本地，不依赖登录。 */
+  playProgress: {
+    /** 读取续播位置；没有记录或已看完时返回 null */
+    get: (p: { bvid: string; cid: number }) =>
+      invoke<PlayProgress | null>(IPC.PLAY_PROGRESS_GET, p),
+    /** 记录进度（内部防抖落盘，可以放心高频调用） */
+    save: (p: { bvid: string; cid: number; position: number; duration: number }) =>
+      invoke<boolean>(IPC.PLAY_PROGRESS_SAVE, p),
+    /** 清除某视频的进度 */
+    clear: (p: { bvid: string; cid: number }) =>
+      invoke<boolean>(IPC.PLAY_PROGRESS_CLEAR, p)
   },
 
   platform: process.platform,

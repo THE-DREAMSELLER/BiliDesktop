@@ -792,3 +792,25 @@ export interface SearchLive {
   /** 1 = 直播中，2 = 未开播 */
   liveStatus: number
 }
+
+/** 缓存占用（字节） */
+export interface CacheSize {
+  /** 网页/图片缓存（Chromium HTTP cache） */
+  web: number
+  /** 合计 */
+  total: number
+}
+
+/** 本地播放进度（跨会话续播） */
+export interface PlayProgress {
+  /** 视频 bvid */
+  bvid: string
+  /** 分P 的 cid */
+  cid: number
+  /** 上次播放位置（秒） */
+  position: number
+  /** 视频总时长（秒） */
+  duration: number
+  /** 最后更新时间（毫秒时间戳） */
+  updatedAt: number
+}

@@ -12,6 +12,8 @@ import * as message from './bili/message'
 import * as live from './bili/live'
 import * as charge from './bili/charge'
 import { checkForUpdates, downloadUpdate, getUpdateState, quitAndInstall } from './updater'
+import { clearCache, getCacheSize } from './cacheManager'
+import { getPlayProgress, savePlayProgress, clearPlayProgress } from './playProgress'
 import { addLiveHistory, clearLiveHistory, getLiveHistory } from './liveHistory'
 import {
   addRepo,
@@ -171,6 +173,37 @@ export function registerIpcHandlers(getWindow: WindowGetter): void {
   ipcMain.handle(IPC.UPDATE_DOWNLOAD, () => safe(() => downloadUpdate()))
   ipcMain.handle(IPC.UPDATE_INSTALL, () => safe(async () => quitAndInstall()))
   ipcMain.handle(IPC.UPDATE_STATE, () => safe(async () => getUpdateState()))
+  /* ---------- 缓存管理 ----------
+   * 只读缓存大小、清缓存，不碰 Cookie / localStorage，
+   * 用户点「清理缓存」不会掉登录态。
+   *
+   * 渲染层的页面数据缓存由渲染层自己清（模块作用域里的 Map，
+   * 主进程够不着），所以清理按钮的点击处理里会一起调 clearPageCache()。 */
+  ipcMain.handle(IPC.APP_CACHE_SIZE, () => safe(async () => getCacheSize()))
+  ipcMain.handle(IPC.APP_CACHE_CLEAR, () => safe(async () => {
+    await clearCache()
+    /* 清完返回最新占用，界面可以直接显示「已清理到 0」 */
+    return getCacheSize()
+  }))
+  /* ---------- 本地播放进度（跨会话续播） ----------
+   * 纯本地存储，不依赖登录态。未登录用户也能续播。 */
+  ipcMain.handle(IPC.PLAY_PROGRESS_GET, (_e, p: { bvid: string; cid: number }) =>
+    safe(async () => getPlayProgress(p.bvid, p.cid))
+  )
+  ipcMain.handle(
+    IPC.PLAY_PROGRESS_SAVE,
+    (_e, p: { bvid: string; cid: number; position: number; duration: number }) =>
+      safe(async () => {
+        savePlayProgress(p.bvid, p.cid, p.position, p.duration)
+        return true
+      })
+  )
+  ipcMain.handle(IPC.PLAY_PROGRESS_CLEAR, (_e, p: { bvid: string; cid: number }) =>
+    safe(async () => {
+      clearPlayProgress(p.bvid, p.cid)
+      return true
+    })
+  )
   ipcMain.handle(IPC.VIDEO_SHOT, (_e, p: { bvid: string; cid: number }) =>
     safe(() => content.fetchVideoShot(p))
   )

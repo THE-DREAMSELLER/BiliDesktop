@@ -1,5 +1,7 @@
 /**
  * UP 主主页（客户端内置，不再跳转外部浏览器）
+ *
+ * 带缓存：从视频详情页返回时不再重新请求，也不会闪骨架屏。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
@@ -10,8 +12,12 @@ import { DmDialog } from '../components/DmDialog'
 import { ErrorState, GridSkeleton, Pagination, Spinner } from '../components/ui'
 import { useApp } from '../lib/context'
 import { avatarUrl, formatCount, unwrap } from '../lib/format'
+import { readCache, writeCache } from '../lib/pageCache'
 import { scrollContentToTop } from '../lib/useInfiniteScroll'
 import styles from './UpSpace.module.css'
+
+/** UP 主信息和投稿列表变化慢，5 分钟内复用缓存 */
+const CACHE_TTL = 5 * 60 * 1000
 
 type Order = 'pubdate' | 'click' | 'stow'
 type Tab = 'video' | 'dynamic'
@@ -22,10 +28,21 @@ const ORDERS: { key: Order; label: string }[] = [
   { key: 'stow', label: '最多收藏' }
 ]
 
+/** 一页投稿列表（缓存键里带 mid/tab/order/page，不会串数据） */
+interface PageData {
+  videos: VideoCard[]
+  hasMore: boolean
+  total: number
+  degraded: boolean
+  reason: string
+}
+
 export function UpSpacePage(): JSX.Element {
   const { mid = '0' } = useParams<{ mid: string }>()
   const navigate = useNavigate()
   const { user, toast, openLogin } = useApp()
+
+  const midNum = Number(mid)
 
   const [tab, setTab] = useState<Tab>('video')
   const [following, setFollowing] = useState<boolean | null>(null)
@@ -33,18 +50,21 @@ export function UpSpacePage(): JSX.Element {
   /** 私信弹窗 */
   const [showDm, setShowDm] = useState(false)
 
-  const [info, setInfo] = useState<UpSpace | null>(null)
-  const [infoLoading, setInfoLoading] = useState(true)
+  /* 首屏状态直接从缓存初始化：命中时第一帧就有内容，不会闪加载圈/骨架屏。 */
+  const initialInfo = readCache<UpSpace>(`up:${midNum}:info`, CACHE_TTL)
+  const [info, setInfo] = useState<UpSpace | null>(initialInfo?.data ?? null)
+  const [infoLoading, setInfoLoading] = useState(!initialInfo?.data)
   const [infoError, setInfoError] = useState('')
 
-  const [videos, setVideos] = useState<VideoCard[]>([])
+  const initialList = readCache<PageData>(`up:${midNum}:video:pubdate:1`, CACHE_TTL)
+  const [videos, setVideos] = useState<VideoCard[]>(initialList?.data.videos ?? [])
   const [order, setOrder] = useState<Order>('pubdate')
   const [page, setPage] = useState(1)
-  const [hasMore, setHasMore] = useState(false)
-  const [listLoading, setListLoading] = useState(true)
+  const [hasMore, setHasMore] = useState(initialList?.data.hasMore ?? false)
+  const [listLoading, setListLoading] = useState(!initialList?.data)
   const [listError, setListError] = useState('')
-  const [degraded, setDegraded] = useState(false)
-  const [degradeReason, setDegradeReason] = useState('')
+  const [degraded, setDegraded] = useState(initialList?.data.degraded ?? false)
+  const [degradeReason, setDegradeReason] = useState(initialList?.data.reason ?? '')
 
   /* ---------- 稿件搜索 ----------
    * keyword 是「已提交生效」的搜索词，input 是输入框的实时值。
@@ -54,18 +74,37 @@ export function UpSpacePage(): JSX.Element {
   const [input, setInput] = useState('')
   const [keyword, setKeyword] = useState('')
   /** 搜索结果总数（接口返回的 count；降级路径为 0，用当前页长度兜底） */
-  const [searchTotal, setSearchTotal] = useState(0)
-
-  const midNum = Number(mid)
+  const [searchTotal, setSearchTotal] = useState(initialList?.data.total ?? 0)
 
   useEffect(() => {
     let cancelled = false
-    setInfoLoading(true)
+    const key = `up:${midNum}:info`
+
+    /* 缓存命中就不再发请求；过期的先展示旧信息，再静默刷新 */
+    const hit = readCache<UpSpace>(key, CACHE_TTL)
+    let silent = false
+    if (hit) {
+      setInfo(hit.data)
+      setInfoError('')
+      if (!hit.stale) {
+        setInfoLoading(false)
+        return () => {
+          cancelled = true
+        }
+      }
+      /* 过期的信息已经上屏，刷新期间不切加载态 */
+      silent = true
+    }
+
+    if (!silent) setInfoLoading(true)
     setInfoError('')
     void (async () => {
       try {
         const data = unwrap(await window.bili.upInfo(midNum))
-        if (!cancelled) setInfo(data)
+        if (!cancelled) {
+          setInfo(data)
+          writeCache(key, data)
+        }
       } catch (err) {
         if (!cancelled) setInfoError((err as Error).message)
       } finally {
@@ -82,10 +121,51 @@ export function UpSpacePage(): JSX.Element {
    * （表现为「搜 A 却显示上一次搜 B 的内容」）。 */
   const reqSeqRef = useRef(0)
 
+  /**
+   * 投稿列表的缓存键。
+   *
+   * 关键词也参与拼键：搜索词变了结果就完全不同，
+   * 不带上关键词会把上一次搜索的结果当成这一次的缓存。
+   */
+  const listKey = useCallback(
+    (p: number, o: Order, kw: string): string =>
+      kw ? `up:${midNum}:video:${o}:${p}:kw=${kw}` : `up:${midNum}:video:${o}:${p}`,
+    [midNum]
+  )
+
+  /**
+   * 加载一页投稿。
+   *
+   * @param useCache  是否允许命中缓存（用户点「重试」时传 false 强制刷新）
+   */
   const loadVideos = useCallback(
-    async (p: number, o: Order, kw: string): Promise<void> => {
+    async (p: number, o: Order, kw: string, useCache = true): Promise<void> => {
       const seq = ++reqSeqRef.current
-      setListLoading(true)
+      const key = listKey(p, o, kw)
+      /* 命中过期缓存时进入静默刷新：旧列表已经上屏，不再切到加载态 */
+      let silent = false
+
+      if (useCache) {
+        const hit = readCache<PageData>(key, CACHE_TTL)
+        if (hit) {
+          setVideos(hit.data.videos)
+          setHasMore(hit.data.hasMore)
+          setDegraded(hit.data.degraded)
+          setDegradeReason(hit.data.reason)
+          setSearchTotal(hit.data.total)
+          setListError('')
+          /* 数据新鲜 → 直接用，不发请求 */
+          if (!hit.stale) {
+            setListLoading(false)
+            return
+          }
+          /* 数据过期 → 先用旧列表，继续往下走做静默刷新
+           * （骨架屏条件里带了「列表为空」，不会把旧内容顶掉）。 */
+          silent = true
+        }
+      }
+
+      if (!silent) setListLoading(true)
       setListError('')
       try {
         const res = unwrap(
@@ -98,21 +178,28 @@ export function UpSpacePage(): JSX.Element {
           })
         )
         if (seq !== reqSeqRef.current) return
-        setVideos(res.list)
-        setHasMore(res.hasMore)
-        setDegraded(res.degraded)
-        setDegradeReason(res.reason ?? '')
-        setSearchTotal(res.page?.total ?? 0)
+        const data: PageData = {
+          videos: res.list,
+          hasMore: res.hasMore,
+          total: res.page?.total ?? 0,
+          degraded: res.degraded,
+          reason: res.reason ?? ''
+        }
+        setVideos(data.videos)
+        setHasMore(data.hasMore)
+        setDegraded(data.degraded)
+        setDegradeReason(data.reason)
+        setSearchTotal(data.total)
+        writeCache(key, data)
       } catch (err) {
         if (seq !== reqSeqRef.current) return
+        /* 失败时不清空列表：已有旧数据就继续展示，错误只在「什么都没得看」时整块接管 */
         setListError((err as Error).message)
-        setVideos([])
-        setSearchTotal(0)
       } finally {
         if (seq === reqSeqRef.current) setListLoading(false)
       }
     },
-    [midNum]
+    [midNum, listKey]
   )
 
   useEffect(() => {
@@ -173,7 +260,8 @@ export function UpSpacePage(): JSX.Element {
     }
   }
 
-  if (infoLoading) {
+  /* 缓存命中时 info 已经就位，只有完全没信息可展示才用 Spinner 接管 */
+  if (infoLoading && !info) {
     return (
       <div className={styles.centerBox}>
         <Spinner size={30} />
@@ -181,7 +269,8 @@ export function UpSpacePage(): JSX.Element {
     )
   }
 
-  if (infoError || !info) {
+  /* 有缓存信息就继续展示：错误只在「完全没信息可看」时整页接管 */
+  if (!info) {
     return <ErrorState message={infoError || 'UP 主不存在'} onRetry={() => navigate(-1)} />
   }
 
@@ -321,10 +410,13 @@ export function UpSpacePage(): JSX.Element {
 
       {tab === 'dynamic' ? (
         <DynamicList mid={midNum} />
-      ) : listLoading ? (
+      ) : listLoading && videos.length === 0 ? (
         <GridSkeleton count={10} />
-      ) : listError ? (
-        <ErrorState message={listError} onRetry={() => loadVideos(page, order, keyword)} />
+      ) : listError && videos.length === 0 ? (
+        <ErrorState
+          message={listError}
+          onRetry={() => void loadVideos(page, order, keyword, false)}
+        />
       ) : videos.length === 0 ? (
         <div className={styles.empty}>
           <div className={styles.emptyIcon}>{keyword ? '🔍' : '📭'}</div>
@@ -342,7 +434,10 @@ export function UpSpacePage(): JSX.Element {
             <>
               <div>暂时无法加载该 UP 主的投稿</div>
               {degradeReason && <div className={styles.degradeHint}>{degradeReason}</div>}
-              <button className={styles.emptyBtn} onClick={() => loadVideos(page, order, keyword)}>
+              <button
+                className={styles.emptyBtn}
+                onClick={() => void loadVideos(page, order, keyword, false)}
+              >
                 重试
               </button>
             </>

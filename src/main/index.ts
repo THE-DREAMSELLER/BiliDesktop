@@ -1,7 +1,7 @@
 /**
  * 主进程入口：创建窗口、注册 IPC、处理全局异常
  */
-import { app, BrowserWindow, Menu, nativeImage, session, shell, Tray } from 'electron'
+import { app, BrowserWindow, globalShortcut, Menu, nativeImage, session, shell, Tray } from 'electron'
 import {
   appendFile,
   cpSync,
@@ -14,8 +14,10 @@ import {
 } from 'fs'
 import { dirname, join } from 'path'
 import { registerIpcHandlers } from './ipc'
+import { getCacheSize, clearCache } from './cacheManager'
+import { flushPlayProgress } from './playProgress'
 import { initPlugins } from './plugins'
-import { initUpdater, setUpdateWindow } from './updater'
+import { initUpdater, setUpdateWindow, stopUpdateTimer } from './updater'
 import { applyGithubDnsFix, refreshGithubIpsInBackground } from './githubDns'
 import { setProgressCallback } from './download'
 import { flushSettings, getSettings } from './settings'
@@ -95,6 +97,56 @@ function createTray(): void {
     mainWindow.show()
     mainWindow.focus()
   })
+}
+
+/**
+ * 注册媒体键。
+ *
+ * 桌面上播放视频时，用户会本能地按键盘上的 播放/暂停 键（或者耳机上的
+ * 线控）。原来这些键完全没响应 —— 因为 `globalShortcut` 一处都没用。
+ *
+ * 用 `globalShortcut` 而不是网页的 MediaSession API，原因是：
+ * Electron 里 MediaSession 在窗口失焦时不一定能收到硬件键，
+ * 而 globalShortcut 是系统级注册，只要程序在跑就能收到。
+ *
+ * 注意：这会**独占**这几个键。如果用户在别处（比如网易云）也想要
+ * 媒体键，会产生冲突。所以只在应用内确实有播放器在放的时候才有意义，
+ * 这里无法判断（主进程不知道渲染进程状态），所以采用「始终注册」，
+ * 冲突时由后注册的程序抢到。这是同类桌面客户端（如 YesPlayMusic）
+ * 的普遍做法。
+ */
+function registerMediaKeys(): void {
+  /* 重复注册会抛错，先全部注销 */
+  unregisterMediaKeys()
+
+  const send = (channel: string): void => {
+    /* 窗口被隐藏到托盘时也要能响应 —— 用户按媒体键大概率就是想
+     * 暂停后台播放，这时不该因为窗口不可见而忽略。 */
+    mainWindow?.webContents.send(channel)
+  }
+
+  const keys: Array<[string, string]> = [
+    ['MediaPlayPause', IPC.WINDOW_TOGGLE_PLAY],
+    ['MediaStop', IPC.WINDOW_TOGGLE_PLAY],
+    ['MediaNextTrack', IPC.WINDOW_MEDIA_NEXT],
+    ['MediaPreviousTrack', IPC.WINDOW_MEDIA_PREV]
+  ]
+
+  for (const [accelerator, channel] of keys) {
+    try {
+      globalShortcut.register(accelerator, () => send(channel))
+    } catch {
+      /* 某些键盘/系统不认这些键，忽略即可，不影响其他键 */
+    }
+  }
+}
+
+function unregisterMediaKeys(): void {
+  try {
+    globalShortcut.unregisterAll()
+  } catch {
+    /* 退出阶段可能已销毁，忽略 */
+  }
 }
 
 function createWindow(): void {
@@ -388,6 +440,8 @@ if (!app.requestSingleInstanceLock()) {
   registerIpcHandlers(() => mainWindow)
     createWindow()
     createTray()
+    /* 媒体键：播放/暂停、上一集、下一集 */
+    registerMediaKeys()
     /* 自动更新：延迟检查，不阻塞启动。
      * 需要主窗口就绪后才有地方推送状态，所以放在 createWindow 之后。 */
     setUpdateWindow(mainWindow)
@@ -406,11 +460,22 @@ app.on('window-all-closed', () => {
 // 退出前把 Cookie 刷到磁盘，确保登录态在下次启动时仍然有效
 app.on('before-quit', () => {
   isQuitting = true
+  /* 注销全局快捷键，否则退出后媒体键一直被系统占用 */
+  unregisterMediaKeys()
+  /* 停掉定期检查更新的定时器 */
+  stopUpdateTimer()
   void session.defaultSession.cookies.flushStore().catch(() => {})
   /* 设置采用延迟合并写盘（250ms），退出前必须强制落盘，
    * 否则「改完设置立刻退出」会丢失最后一次修改。 */
   try {
     flushSettings()
+  /* 播放进度是防抖落盘（3 秒），退出前必须强制写完，
+   * 否则「看到一半直接关软件」会丢掉最后几秒的进度。 */
+  try {
+    flushPlayProgress()
+  } catch {
+    /* 忽略 */
+  }
   } catch {
     /* 忽略 */
   }

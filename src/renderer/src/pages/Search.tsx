@@ -1,5 +1,7 @@
 /**
  * 搜索结果页：视频 / 用户两种类型
+ *
+ * 带缓存：从 UP 主页/视频页返回时不再重新请求，也不会重置回第 1 页。
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -9,10 +11,14 @@ import { EmptyState, ErrorState, GridSkeleton, Pagination } from '../components/
 import { useApp } from '../lib/context'
 import { applyBlockFilter, buildRule } from '../lib/blocklist'
 import { avatarUrl, formatCount, imageUrl, unwrap } from '../lib/format'
+import { readCache, writeCache } from '../lib/pageCache'
 import { addSearchHistory } from '../lib/searchHistory'
 import styles from './Search.module.css'
 
 type SearchTab = 'video' | 'user' | 'live'
+
+/** 搜索结果变化慢，5 分钟内复用缓存 */
+const CACHE_TTL = 5 * 60 * 1000
 
 /** 视频搜索排序（对应 B 站 order 参数） */
 const ORDER_OPTIONS: { key: string; label: string }[] = [
@@ -23,6 +29,19 @@ const ORDER_OPTIONS: { key: string; label: string }[] = [
   { key: 'stow', label: '收藏最多' }
 ]
 
+/**
+ * 一页搜索结果。
+ *
+ * 三种 tab 的结果放在同一个结构里，缓存键带 tab，各 tab 只填自己的字段，
+ * 切 tab 时直接整体换掉三个 state 即可。
+ */
+interface PageData {
+  videos: SearchVideo[]
+  users: SearchUser[]
+  lives: SearchLive[]
+  hasMore: boolean
+}
+
 export function SearchPage(): JSX.Element {
   const [searchParams] = useSearchParams()
   const navigate = useNavigate()
@@ -32,44 +51,80 @@ export function SearchPage(): JSX.Element {
   const [order, setOrder] = useState('totalrank')
   const [page, setPage] = useState(1)
 
-  const [videos, setVideos] = useState<SearchVideo[]>([])
-  const [users, setUsers] = useState<SearchUser[]>([])
-  const [lives, setLives] = useState<SearchLive[]>([])
-  const [hasMore, setHasMore] = useState(false)
-  const [loading, setLoading] = useState(false)
+  /* 首屏（视频 + 综合排序 + 第 1 页）直接从缓存初始化：
+   * 命中时第一帧就有内容，不会闪骨架屏。 */
+  const initial = keyword
+    ? readCache<PageData>(`search:${keyword}:video:${ORDER_OPTIONS[0].key}:1`, CACHE_TTL)
+    : undefined
+  const [videos, setVideos] = useState<SearchVideo[]>(initial?.data.videos ?? [])
+  const [users, setUsers] = useState<SearchUser[]>(initial?.data.users ?? [])
+  const [lives, setLives] = useState<SearchLive[]>(initial?.data.lives ?? [])
+  const [hasMore, setHasMore] = useState(initial?.data.hasMore ?? false)
+  const [loading, setLoading] = useState(Boolean(keyword) && !initial?.data)
   const [error, setError] = useState('')
 
   const rule = useMemo(() => buildRule(settings), [settings])
   const visibleVideos = useMemo(() => applyBlockFilter(videos, rule), [videos, rule])
 
+  /**
+   * 搜索某一页。
+   *
+   * @param useCache  是否允许命中缓存（用户点「重试」时传 false 强制刷新）
+   */
   const search = useCallback(
-    async (type: SearchTab, p: number, ord: string): Promise<void> => {
+    async (type: SearchTab, p: number, ord: string, useCache = true): Promise<void> => {
       if (!keyword) return
-      setLoading(true)
+      /* 关键词必须参与拼键：不同关键词的结果完全不同，
+       * 不带上就会「搜 A 显示上一次搜 B 的内容」。 */
+      const key = `search:${keyword}:${type}:${ord}:${p}`
+      /* 命中过期缓存时进入静默刷新：旧结果已经上屏，不再切到加载态 */
+      let silent = false
+
+      if (useCache) {
+        const hit = readCache<PageData>(key, CACHE_TTL)
+        if (hit) {
+          setVideos(hit.data.videos)
+          setUsers(hit.data.users)
+          setLives(hit.data.lives)
+          setHasMore(hit.data.hasMore)
+          setError('')
+          /* 数据新鲜 → 直接用，不发请求 */
+          if (!hit.stale) {
+            setLoading(false)
+            return
+          }
+          /* 数据过期 → 先用旧结果，继续往下走做静默刷新
+           * （骨架屏条件里带了「当前 tab 为空」，不会把旧结果顶掉）。 */
+          silent = true
+        }
+      }
+
+      if (!silent) setLoading(true)
       setError('')
       try {
+        let data: PageData
         if (type === 'video') {
           const res = unwrap(
             await window.bili.search<SearchVideo>({ keyword, page: p, type: 'video', order: ord })
           )
-          setVideos(res.list)
-          setHasMore(res.hasMore)
+          data = { videos: res.list, users: [], lives: [], hasMore: res.hasMore }
         } else if (type === 'live') {
           const res = unwrap(
             await window.bili.search<SearchLive>({ keyword, page: p, type: 'live' })
           )
-          setLives(res.list)
-          setHasMore(res.hasMore)
+          data = { videos: [], users: [], lives: res.list, hasMore: res.hasMore }
         } else {
           const res = unwrap(await window.bili.search<SearchUser>({ keyword, page: p, type: 'user' }))
-          setUsers(res.list)
-          setHasMore(res.hasMore)
+          data = { videos: [], users: res.list, lives: [], hasMore: res.hasMore }
         }
+        setVideos(data.videos)
+        setUsers(data.users)
+        setLives(data.lives)
+        setHasMore(data.hasMore)
+        writeCache(key, data)
       } catch (err) {
+        /* 失败时不清空已有结果：旧结果继续展示，错误只在「什么都没得看」时整块接管 */
         setError((err as Error).message)
-        if (type === 'video') setVideos([])
-        else if (type === 'live') setLives([])
-        else setUsers([])
       } finally {
         setLoading(false)
       }
@@ -100,6 +155,10 @@ export function SearchPage(): JSX.Element {
   if (!keyword) {
     return <EmptyState icon="🔍" title="请输入关键词" desc="在顶部搜索框输入视频标题或 UP 主名称" />
   }
+
+  /** 当前 tab 是否没有任何可展示的数据：决定骨架屏 / 错误态是否整块接管 */
+  const currentEmpty =
+    tab === 'video' ? videos.length === 0 : tab === 'live' ? lives.length === 0 : users.length === 0
 
   return (
     <div className={styles.page}>
@@ -144,7 +203,7 @@ export function SearchPage(): JSX.Element {
         </div>
       )}
 
-      {loading ? (
+      {loading && currentEmpty ? (
         tab === 'video' ? (
           <GridSkeleton count={12} />
         ) : tab === 'live' ? (
@@ -160,8 +219,8 @@ export function SearchPage(): JSX.Element {
             ))}
           </div>
         )
-      ) : error ? (
-        <ErrorState message={error} onRetry={() => search(tab, page, order)} />
+      ) : error && currentEmpty ? (
+        <ErrorState message={error} onRetry={() => void search(tab, page, order, false)} />
       ) : tab === 'video' ? (
         videos.length === 0 ? (
           <EmptyState icon="😢" title="没有找到相关视频" desc="换个关键词试试吧" />

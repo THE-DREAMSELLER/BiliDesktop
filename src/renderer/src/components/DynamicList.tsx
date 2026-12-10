@@ -279,7 +279,7 @@ export function DynamicList({ mid, needLoginText = '登录后可查看关注动�
                 onClick={() => setFilterMid(u.mid)}
                 title={u.name}
               >
-                <img src={avatarUrl(u.face, 40)} alt="" />
+                <img src={avatarUrl(u.face, 40)} alt="" loading="lazy"/>
                 <span className={styles.followName}>{u.name}</span>
               </button>
             ))}

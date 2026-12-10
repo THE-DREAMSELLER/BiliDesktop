@@ -12,12 +12,30 @@
  *  - 画质切换重新拉流，但保持播放位置（直播是「跳到最新」）
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import Hls from 'hls.js'
+/* 只导入类型：`import type` 在编译后被完全擦除，不会把 hls.js 打进包里。
+ * 运行时代码走下面的 loadHls() 动态导入。 */
+import type HlsType from 'hls.js'
 import { DanmakuEngine } from '../lib/danmaku'
+import { registerMediaTarget, unregisterMediaTarget } from '../lib/mediaControl'
 import type { LivePlayInfo } from '../../../shared/types'
 import { LiveSubtitle } from './LiveSubtitle'
 import type { LiveSubtitleCue } from '../../../shared/types'
 import styles from './LivePlayer.module.css'
+
+/* hls.js 约 500KB，而只有 `playInfo.type === 'hls'` 时才需要它 ——
+ * B 站直播同时有 FLV 和 HLS 两种源。静态 import 会让所有进直播页的用户
+ * 都先下载并解析这 500KB，哪怕看的是 FLV 流。
+ *
+ * 改成动态导入后，Webpack 会把它拆成独立 chunk，只在真正需要时加载。
+ * 用一个模块级 Promise 缓存，避免切换直播间时重复加载。 */
+let hlsPromise: Promise<typeof HlsType> | null = null
+
+function loadHls(): Promise<typeof HlsType> {
+  if (!hlsPromise) {
+    hlsPromise = import('hls.js').then((m) => m.default)
+  }
+  return hlsPromise
+}
 
 export interface LivePlayerHandle {
   /** 推一条实时弹幕到画面上 */
@@ -85,7 +103,7 @@ export function LivePlayer({
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const wrapRef = useRef<HTMLDivElement | null>(null)
-  const hlsRef = useRef<Hls | null>(null)
+  const hlsRef = useRef<HlsType | null>(null)
   const engineRef = useRef<DanmakuEngine | null>(null)
 
   const [playing, setPlaying] = useState(false)
@@ -193,7 +211,7 @@ export function LivePlayer({
     })
   }, [onReady])
 
-  /* ================= HLS 拉流 ================= */
+  /* ================= 拉流（FLV 直连 / HLS 走 hls.js）================= */
   useEffect(() => {
     const video = videoRef.current
     if (!video || !playInfo) return
@@ -204,34 +222,51 @@ export function LivePlayer({
       hlsRef.current = null
     }
 
-    if (playInfo.type === 'hls' && Hls.isSupported()) {
-      const hls = new Hls({
-        // 直播场景：贴近直播边缘，减少延迟
-        liveSyncDurationCount: 3,
-        liveMaxLatencyDurationCount: 10,
-        maxBufferLength: 30,
-        enableWorker: true,
-        lowLatencyMode: true
-      })
-      hlsRef.current = hls
-      hls.loadSource(playInfo.url)
-      hls.attachMedia(video)
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        void video.play().catch(() => {
-          /* 自动播放被拦时静默，用户点一下播放即可 */
-        })
-      })
-      hls.on(Hls.Events.ERROR, (_e, data) => {
-        if (!data.fatal) return
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad()
-        else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError()
-      })
-    } else {
+    /* 动态导入是异步的，而用户可能在这几百毫秒内切走直播间。
+     * 用一个 cancelled 标志防止「已经切走了还把旧的流挂上去」。 */
+    let cancelled = false
+
+    const start = async (): Promise<void> => {
+      if (playInfo.type === 'hls') {
+        const Hls = await loadHls()
+        if (cancelled) return
+
+        if (Hls.isSupported()) {
+          const hls = new Hls({
+            // 直播场景：贴近直播边缘，减少延迟
+            liveSyncDurationCount: 3,
+            liveMaxLatencyDurationCount: 10,
+            maxBufferLength: 30,
+            enableWorker: true,
+            lowLatencyMode: true
+          })
+          hlsRef.current = hls
+          hls.loadSource(playInfo.url)
+          hls.attachMedia(video)
+          hls.on(Hls.Events.MANIFEST_PARSED, () => {
+            void video.play().catch(() => {
+              /* 自动播放被拦时静默，用户点一下播放即可 */
+            })
+          })
+          hls.on(Hls.Events.ERROR, (_e, data) => {
+            if (!data.fatal) return
+            if (data.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad()
+            else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError()
+          })
+          return
+        }
+        /* 浏览器不支持 MSE：退回让 <video> 自己处理 */
+      }
+
+      if (cancelled) return
       video.src = playInfo.url
       void video.play().catch(() => {})
     }
 
+    void start()
+
     return () => {
+      cancelled = true
       if (hlsRef.current) {
         hlsRef.current.destroy()
         hlsRef.current = null
@@ -272,6 +307,26 @@ export function LivePlayer({
     if (v.paused) void v.play().catch(() => {})
     else v.pause()
   }, [])
+
+  /* ================= 媒体键 / 托盘控制 =================
+   *
+   * 和点播播放器共用同一个登记处，谁挂载谁接管。
+   * 直播没有「上一集/下一集」，所以只登记 toggle。 */
+  useEffect(() => {
+    const target = { toggle: togglePlay }
+    registerMediaTarget(target)
+    return () => unregisterMediaTarget(target)
+  }, [togglePlay])
+
+  /* 主进程的媒体键事件 → 转发给 togglePlay */
+  useEffect(() => {
+    const offToggle = window.bili.window.onTogglePlay(() => togglePlay())
+    /* 包一层：preload 的退订函数返回 ipcRenderer，
+     * 直接 return 会被 React 当成 cleanup 返回值检查类型报错 */
+    return () => {
+      offToggle()
+    }
+  }, [togglePlay])
 
   /* ================= 控制栏自动隐藏 ================= */
   const bumpControls = useCallback((): void => {

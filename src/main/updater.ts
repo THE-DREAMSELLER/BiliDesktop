@@ -29,6 +29,9 @@ let win: BrowserWindow | null = null
 /** 是否已初始化（避免重复注册事件） */
 let inited = false
 
+/** 定期检查更新的定时器（退出时清理） */
+let refreshTimer: ReturnType<typeof setInterval> | null = null
+
 export function setUpdateWindow(w: BrowserWindow | null): void {
   win = w
 }
@@ -169,6 +172,35 @@ export function initUpdater(): void {
   setTimeout(() => {
     void checkForUpdates(true)
   }, 8000)
+
+  /* 之后每 4 小时再查一次。
+   *
+   * 原来只在启动时查一次，软件挂一整天也不会知道有新版本 ——
+   * 而桌面客户端的典型用法恰恰是「开着不关」。
+   *
+   * 4 小时的依据：
+   *   - 版本发布没那么频繁，更密的轮询没意义
+   *   - 每次检查要发一次 HTTPS 请求，太频繁会被 GitHub 限流
+   *   - 4 小时 = 一天最多 6 次，用户挂一整天也一定能收到
+   *
+   * 用 `unref()` 让这个定时器不阻止进程退出 ——
+   * 否则用户点「退出」后要等定时器跑完才能关掉。
+   */
+  refreshTimer = setInterval(
+    () => {
+      void checkForUpdates(true)
+    },
+    4 * 60 * 60 * 1000
+  )
+  refreshTimer.unref?.()
+}
+
+/** 停止定期检查（应用退出时调用） */
+export function stopUpdateTimer(): void {
+  if (refreshTimer) {
+    clearInterval(refreshTimer)
+    refreshTimer = null
+  }
 }
 
 /**

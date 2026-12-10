@@ -4,6 +4,8 @@
  * 视频历史来自 B 站官方接口（/x/v2/history），直播历史是本地记录的
  * （官方历史接口不返回直播）。两路数据在这里合并成一条时间线，
  * 用角标区分「视频 / 直播」。
+ *
+ * 带缓存：从视频详情页返回时不再重新请求，也不会重置回第 1 页。
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -11,8 +13,21 @@ import type { LiveHistoryItem, VideoCard } from '../../../shared/types'
 import { VideoCardItem } from '../components/VideoCard'
 import { EmptyState, ErrorState, Spinner } from '../components/ui'
 import { unwrap } from '../lib/format'
+import { readCache, writeCache } from '../lib/pageCache'
 import { useInfiniteScroll } from '../lib/useInfiniteScroll'
 import styles from './UserPages.module.css'
+
+/**
+ * 历史 60 秒就过期：用户看完一个视频、进一个直播间都会立刻改变它，
+ * 缓存留太久会看不到刚看过的记录。
+ */
+const CACHE_TTL = 60 * 1000
+
+/** 一页视频历史（缓存原始列表，去重仍在 loadMore 里做） */
+interface PageData {
+  videos: VideoCard[]
+  hasMore: boolean
+}
 
 /** 秒数格式化为 mm:ss 或 h:mm:ss */
 function fmtTime(sec: number): string {
@@ -38,15 +53,20 @@ function fmtRelative(ts: number): string {
 
 export function HistoryPage(): JSX.Element {
   const navigate = useNavigate()
-  const [videos, setVideos] = useState<VideoCard[]>([])
+
+  /* 首屏状态直接从缓存初始化：命中时 loading 为 false，
+   * 第一帧就有内容，不会闪加载圈。 */
+  const initialHistory = readCache<PageData>('history:1', CACHE_TTL)
+  const initialLives = readCache<LiveHistoryItem[]>('history:lives', CACHE_TTL)
+  const [videos, setVideos] = useState<VideoCard[]>(initialHistory?.data.videos ?? [])
   /** 本地记录的直播观看历史 */
-  const [lives, setLives] = useState<LiveHistoryItem[]>([])
+  const [lives, setLives] = useState<LiveHistoryItem[]>(initialLives?.data ?? [])
   /** 与 videos 同步的 ref，供 loadMore 去重时读取最新值（避免闭包拿到旧数组） */
   const videosRef = useRef<VideoCard[]>([])
-  const [loading, setLoading] = useState(true)
+  const [loading, setLoading] = useState(!initialHistory?.data)
   const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState('')
-  const [hasMore, setHasMore] = useState(true)
+  const [hasMore, setHasMore] = useState(initialHistory?.data.hasMore ?? true)
   /** 加载更多失败时的提示（接口偶发风控/超时时给出重试入口，而不是静默失败） */
   const [moreError, setMoreError] = useState('')
   /** 已加载到第几页（/x/v2/history 是页码分页） */
@@ -55,16 +75,45 @@ export function HistoryPage(): JSX.Element {
   /** 防止 IntersectionObserver 在滚动中重复触发同一个请求 */
   const fetchingRef = useRef(false)
 
-  const loadFirst = useCallback(async (): Promise<void> => {
-    setLoading(true)
+  /**
+   * 加载第一页。
+   *
+   * @param useCache  是否允许命中缓存（用户点「重试」时传 false 强制刷新）
+   */
+  const loadFirst = useCallback(async (useCache = true): Promise<void> => {
+    const key = 'history:1'
+    /* 命中过期缓存时进入静默刷新：旧内容已经上屏，不再切到加载态 */
+    let silent = false
+
+    if (useCache) {
+      const hit = readCache<PageData>(key, CACHE_TTL)
+      if (hit) {
+        setVideos(hit.data.videos)
+        setHasMore(hit.data.hasMore)
+        pageRef.current = 1
+        setError('')
+        /* 数据新鲜 → 直接用，不发请求 */
+        if (!hit.stale) {
+          setLoading(false)
+          return
+        }
+        /* 数据过期 → 先用旧数据，继续往下走做静默刷新。
+         * 加载圈的显示条件里带了「列表为空」，所以不会把旧内容顶掉。 */
+        silent = true
+      }
+    }
+
+    if (!silent) setLoading(true)
     setError('')
     setMoreError('')
     pageRef.current = 0
     try {
       const res = unwrap(await window.bili.history({ page: 1, maxAid: 0 }))
-      setVideos(res.list)
-      setHasMore(res.hasMore)
+      const data: PageData = { videos: res.list, hasMore: res.hasMore }
+      setVideos(data.videos)
+      setHasMore(data.hasMore)
       pageRef.current = 1
+      writeCache(key, data)
     } catch (err) {
       setError((err as Error).message)
     } finally {
@@ -78,19 +127,36 @@ export function HistoryPage(): JSX.Element {
     setLoadingMore(true)
     setMoreError('')
     const nextPage = pageRef.current + 1
+    const key = `history:${nextPage}`
     try {
+      /* 这一页还在缓存有效期内：直接续上，不再请求。
+       * 翻页也走缓存，是为了「返回后滚到底部」时不会又发一轮请求。 */
+      const hit = readCache<PageData>(key, CACHE_TTL)
+      if (hit && !hit.stale) {
+        const cached = hit.data.videos
+        setVideos((prev) => {
+          const seen = new Set(prev.map((v) => v.bvid))
+          return [...prev, ...cached.filter((v) => !seen.has(v.bvid))]
+        })
+        pageRef.current = nextPage
+        if (cached.length === 0) setHasMore(false)
+        return
+      }
+
       const res = unwrap(await window.bili.history({ page: nextPage, maxAid: 0 }))
-      const fresh = res.list.filter((v) => !videosRef.current.some((o) => o.bvid === v.bvid))
+      const data: PageData = { videos: res.list, hasMore: res.hasMore }
+      writeCache(key, data)
+      const fresh = data.videos.filter((v) => !videosRef.current.some((o) => o.bvid === v.bvid))
       if (fresh.length > 0) {
         setVideos((prev) => {
           const seen = new Set(prev.map((v) => v.bvid))
-          return [...prev, ...res.list.filter((v) => !seen.has(v.bvid))]
+          return [...prev, ...data.videos.filter((v) => !seen.has(v.bvid))]
         })
       }
       pageRef.current = nextPage
       // 只有「本页没有任何数据」才说明到底了；
       // 本页全是重复数据（例如历史记录有新观看导致整体前移）时继续往下翻。
-      if (res.list.length === 0) setHasMore(false)
+      if (data.videos.length === 0) setHasMore(false)
     } catch (err) {
       // 不再静默吞掉：显示原因并提供「重试」
       setMoreError((err as Error).message || '加载更多失败')
@@ -108,9 +174,18 @@ export function HistoryPage(): JSX.Element {
   useEffect(() => {
     let alive = true
     void (async () => {
+      const key = 'history:lives'
+      const hit = readCache<LiveHistoryItem[]>(key, CACHE_TTL)
+      if (hit && !hit.stale) {
+        if (alive) setLives(hit.data)
+        return
+      }
       try {
         const r = await window.bili.live.history.list()
-        if (alive && r.ok) setLives(r.data)
+        if (alive && r.ok) {
+          setLives(r.data)
+          writeCache(key, r.data)
+        }
       } catch {
         /* 直播历史读不到不影响视频历史 */
       }
@@ -128,7 +203,8 @@ export function HistoryPage(): JSX.Element {
   // 无限滚动：哨兵进入视口时加载下一页
   useInfiniteScroll(sentinelRef, () => void loadMore(), hasMore, '300px')
 
-  if (loading) {
+  /* 只有「完全没有内容可展示」时才让加载圈 / 错误态整页接管 */
+  if (loading && videos.length === 0 && lives.length === 0) {
     return (
       <div className={styles.loadingBox}>
         <Spinner size={28} />
@@ -136,7 +212,9 @@ export function HistoryPage(): JSX.Element {
     )
   }
 
-  if (error) return <ErrorState message={error} onRetry={loadFirst} />
+  if (error && videos.length === 0 && lives.length === 0) {
+    return <ErrorState message={error} onRetry={() => loadFirst(false)} />
+  }
 
   return (
     <div className={styles.page}>

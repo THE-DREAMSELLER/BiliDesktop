@@ -6,6 +6,7 @@ import type { DanmakuItem, PlayInfo, VideoShot } from '../../../shared/types'
 import { useApp } from '../lib/context'
 import { DanmakuEngine } from '../lib/danmaku'
 import { formatDuration } from '../lib/format'
+import { registerMediaTarget, unregisterMediaTarget } from '../lib/mediaControl'
 import { Spinner } from './ui'
 import styles from './Player.module.css'
 
@@ -79,6 +80,10 @@ interface Props {
   forceShowControls?: boolean
   /** 禁用 ↑/↓ 调节音量（刷视频页用 ↑/↓ 切换视频，需由父级接管，避免双重响应） */
   disableVolumeKeys?: boolean
+  /** 下一集回调（媒体键 / 播放器按钮用）。没有下一集时不要传 */
+  onNext?: () => void
+  /** 上一集回调 */
+  onPrev?: () => void
   /**
    * 播放进度回调（秒），约每 250ms 一次。
    *
@@ -121,7 +126,11 @@ export function Player({
   onControlsHiddenChange,
   forceShowControls = false,
   disableVolumeKeys = false,
-  onProgress
+  onProgress,
+  /** 下一集（供媒体键 / 播放器按钮调用）。没有下一集时传 undefined */
+  onNext,
+  /** 上一集 */
+  onPrev
 }: Props): JSX.Element {
   const { settings, toast, updateSettings } = useApp()
   const videoRef = useRef<HTMLVideoElement>(null)
@@ -172,6 +181,20 @@ export function Player({
   const resumeTimeRef = useRef(0)
   /** 观看历史上报：上次上报的时间戳与是否已做首次登记 */
   const histReportRef = useRef({ lastAt: 0, clicked: false, startTs: 0, aid: 0 })
+  /* 当前视频标识的 ref 镜像。
+   *
+   * `onTimeUpdate` 是在 effect 里注册的，闭包捕获的是注册那一刻的
+   * props。切视频后 effect 会重新跑，但如果用户看得很快（几百毫秒内
+   * 就触发 timeupdate），可能读到上一个视频的 bvid，把进度记错对象。
+   * 用 ref 保证永远读到最新值。 */
+  const videoBvidRef = useRef('')
+  const videoCidRef = useRef(0)
+  /* 画中画动作的间接引用。
+   *
+   * `togglePip` 依赖 pipSupported/toast，定义在键盘 effect 之后；
+   * 而键盘 effect 需要响应 'p' 键。用 ref 转发，避免 TDZ 和
+   * 每次 togglePip 变化都重建键盘监听。 */
+  const pipActionRef = useRef<(() => Promise<void>) | null>(null)
   /** 用户是否已手动暂停。手动暂停后，看门狗不得再自动恢复播放，
    *  否则会出现"点了暂停，几秒后自己又播"的 bug。 */
   const userPausedRef = useRef(false)
@@ -1050,6 +1073,25 @@ export function Player({
       if (onProgress && !video.seeking) {
         onProgress(video.currentTime, video.duration || 0)
       }
+      /* 记录本地续播进度。
+       *
+       * 主进程那边有 3 秒防抖落盘，所以这里可以放心每秒调用多次 ——
+       * 真正写盘频率由 playProgress.ts 控制，不会把磁盘写爆。
+       *
+       * 只在「确实在播放」时记录：拖动进度条时 seeking 为 true，
+       * 中途那些位置不该被当成观看进度。 */
+      if (!video.seeking && !video.paused && video.currentTime > 0) {
+        void window.bili.playProgress
+          .save({
+            bvid: videoBvidRef.current,
+            cid: videoCidRef.current,
+            position: video.currentTime,
+            duration: video.duration || 0
+          })
+          .catch(() => {
+            /* 进度记录失败不影响播放 */
+          })
+      }
       syncAudio()
     }
 
@@ -1736,6 +1778,11 @@ export function Player({
           if (onCustomFullscreen) onCustomFullscreen()
           else toggleFullscreen()
           break
+        case 'p':
+          /* togglePip 定义在本 effect 之后（依赖它自己用到的一些状态），
+           * 直接引用会撞上 TDZ。用 ref 间接调用，effect 里只读 ref。 */
+          void pipActionRef.current?.()
+          break
         case 'd':
           setShowDanmakuInput((v) => !v)
           break
@@ -1813,6 +1860,108 @@ export function Player({
       video.pause()
     }
   }, [])
+
+  /* ================= 画中画 =================
+   *
+   * 桌面客户端看视频时「切出去干别的，画面缩到角落继续放」是刚需，
+   * 网页版靠浏览器按钮，客户端里原来完全没有入口。
+   *
+   * 用原生 Picture-in-Picture API，不自己画浮窗：
+   *   - 系统级浮窗可以浮在任何应用之上，自己画的做不到
+   *   - 支持 Windows 的媒体控制中心、任务栏预览
+   *   - 用户按 Esc / 点 × 关闭时，浏览器会自动退出 PiP，
+   *     我们监听 leavepictureinpicture 同步状态即可
+   *
+   * 注意：进入 PiP 后弹幕画布**不会**跟着进去（弹幕是独立的 canvas
+   * 叠在 video 上方）。这是有意为之 —— PiP 窗口很小，弹幕挤在里面
+   * 反而看不清。 */
+  const [pipSupported] = useState<boolean>(() => {
+    try {
+      return typeof document !== 'undefined' && 'pictureInPictureEnabled' in document
+        ? (document as Document & { pictureInPictureEnabled: boolean }).pictureInPictureEnabled
+        : false
+    } catch {
+      return false
+    }
+  })
+  const [inPip, setInPip] = useState(false)
+
+  const togglePip = useCallback(async (): Promise<void> => {
+    const video = videoRef.current
+    if (!video || !pipSupported) return
+    try {
+      if (document.pictureInPictureElement) {
+        await document.exitPictureInPicture()
+      } else {
+        await video.requestPictureInPicture()
+      }
+    } catch (err) {
+      /* 常见失败原因：用户没和页面交互过、视频还没元数据。
+       * 给个提示比静默好，否则用户以为按钮坏了。 */
+      toast((err as Error).message || '画中画启动失败', 'error')
+    }
+  }, [pipSupported, toast])
+
+  /* 给键盘 effect 用的间接引用（键盘 effect 在本函数定义之前） */
+  useEffect(() => {
+    pipActionRef.current = togglePip
+  }, [togglePip])
+
+  /* 监听 PiP 状态：用户点浮窗的 × 或按 Esc 时同步按钮态 */
+  useEffect(() => {
+    const video = videoRef.current
+    if (!video) return
+    const onEnter = (): void => setInPip(true)
+    const onLeave = (): void => setInPip(false)
+    video.addEventListener('enterpictureinpicture', onEnter)
+    video.addEventListener('leavepictureinpicture', onLeave)
+    return () => {
+      video.removeEventListener('enterpictureinpicture', onEnter)
+      video.removeEventListener('leavepictureinpicture', onLeave)
+    }
+  }, [])
+
+  /* ================= 媒体键 / 托盘控制 =================
+   *
+   * 把「当前播放器」登记到全局，让主进程的媒体键和托盘菜单能找到它。
+   *
+   * 依赖里放 togglePlay 和 onNext/onPrev：这些变了要重新登记，
+   * 否则会调用到旧的闭包（比如切换视频后 onNext 指向上一集的下一集）。
+   */
+  useEffect(() => {
+    const target = {
+      toggle: togglePlay,
+      next: onNext,
+      prev: onPrev
+    }
+    registerMediaTarget(target)
+    return () => unregisterMediaTarget(target)
+  }, [togglePlay, onNext, onPrev])
+
+  /* 主进程发来的媒体键事件 → 转发到对应动作。
+   *
+   * 只在组件挂载时订阅一次，具体动作通过 ref 间接调用，
+   * 避免 onNext 变化时反复订阅/退订。 */
+  const mediaActionsRef = useRef({ toggle: togglePlay, next: onNext, prev: onPrev })
+  useEffect(() => {
+    mediaActionsRef.current = { toggle: togglePlay, next: onNext, prev: onPrev }
+  }, [togglePlay, onNext, onPrev])
+
+  useEffect(() => {
+    const offs: Array<() => void> = []
+    offs.push(window.bili.window.onTogglePlay(() => mediaActionsRef.current.toggle()))
+    offs.push(window.bili.window.onMediaNext(() => mediaActionsRef.current.next?.()))
+    offs.push(window.bili.window.onMediaPrev(() => mediaActionsRef.current.prev?.()))
+    return () => {
+      for (const off of offs) off()
+    }
+  }, [])
+
+  /* 同步当前视频标识到 ref（供 onTimeUpdate 记录进度用） */
+  useEffect(() => {
+    videoBvidRef.current = videoBvid ?? ''
+    videoCidRef.current = videoCid ?? 0
+  }, [videoBvid, videoCid])
 
   const toggleFullscreen = useCallback(async (): Promise<void> => {
     const el = containerRef.current
@@ -2455,6 +2604,7 @@ export function Player({
                 ['↑ / ↓', '音量 + / -'],
                 ['M', '静音切换'],
                 ['F', '全屏切换'],
+                ['P', '画中画'],
                 ['D', '开关弹幕'],
                 ['? / /', '显示本帮助']
               ].map(([key, desc]) => (
@@ -2789,6 +2939,21 @@ export function Player({
                   </div>
                 )}
               </div>
+            )}
+
+            {/* 画中画：切出去干别的时画面缩到角落继续放。
+                不支持的环境（罕见）直接不渲染按钮，而不是渲染出来点了没反应。 */}
+            {pipSupported && (
+              <button
+                className={`${styles.ctrlBtn} ${inPip ? styles.ctrlBtnActive : ''}`}
+                onClick={() => void togglePip()}
+                title={inPip ? '退出画中画' : '画中画 (p)'}
+              >
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <rect x="3" y="4" width="18" height="14" rx="2" />
+                  <rect x="12" y="11" width="7" height="6" rx="1" fill="currentColor" stroke="none" />
+                </svg>
+              </button>
             )}
 
             <button
