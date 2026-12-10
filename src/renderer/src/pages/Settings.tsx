@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { useApp } from '../lib/context'
 import { avatarUrl, formatRelativeTime, unwrap } from '../lib/format'
 import { PluginPanel } from '../components/PluginPanel'
+import { AboutPanel } from '../components/About'
 import { PluginMarket } from '../components/PluginMarket'
 import styles from './Settings.module.css'
 
@@ -367,6 +368,12 @@ export function SettingsPage(): JSX.Element {
           从社区仓库在线挑选并安装插件。支持添加任意 GitHub 仓库（需符合插件清单约定）。
         </p>
         <PluginMarket />
+      </section>
+
+      {/* ---------- 关于 ---------- */}
+      <section className={styles.card}>
+        <h2 className={styles.cardTitle}>关于</h2>
+        <AboutPanel />
       </section>
 
       {/* ---------- 窗口与关闭行为 ---------- */}

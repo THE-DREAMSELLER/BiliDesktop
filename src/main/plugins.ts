@@ -51,9 +51,16 @@ interface PluginData {
   settings: Record<string, Record<string, boolean | string | number>>
   /** 插件 id -> 私有存储 */
   storage: Record<string, Record<string, unknown>>
+  /** 用户主动删除过的内置插件 id。
+   *  没有这个记录的话，用户删掉内置插件后下次启动
+   *  ensureBuiltinPlugins 又会把它写回来 —— 表现就是「删不掉」。 */
+  deletedBuiltins?: string[]
 }
 
-let data: PluginData = { enabled: {}, settings: {}, storage: {} }
+let data: PluginData = { enabled: {}, settings: {}, storage: {}, deletedBuiltins: [] }
+
+/** 用户删除过的内置插件，用 Set 方便 O(1) 判断 */
+const deletedBuiltins = new Set<string>()
 
 function loadData(): void {
   try {
@@ -62,15 +69,22 @@ function loadData(): void {
     data = {
       enabled: parsed.enabled ?? {},
       settings: parsed.settings ?? {},
-      storage: parsed.storage ?? {}
+      storage: parsed.storage ?? {},
+      deletedBuiltins: parsed.deletedBuiltins ?? []
     }
   } catch {
-    data = { enabled: {}, settings: {}, storage: {} }
+    data = { enabled: {}, settings: {}, storage: {}, deletedBuiltins: [] }
   }
+  /* 同步到 Set：ensureBuiltinPlugins 用 Set 判断要不要重建 */
+  deletedBuiltins.clear()
+  for (const id of data.deletedBuiltins ?? []) deletedBuiltins.add(id)
 }
 
 let saveTimer: ReturnType<typeof setTimeout> | null = null
 function saveData(): void {
+  /* 把 Set 写回数组，否则删掉的记录不会落盘，
+   * 下次启动内置插件又会回来 */
+  data.deletedBuiltins = [...deletedBuiltins]
   if (saveTimer) clearTimeout(saveTimer)
   saveTimer = setTimeout(() => {
     saveTimer = null
@@ -910,6 +924,10 @@ function compareVersions(a: string, b: string): number {
 function ensureBuiltinPlugins(): void {
   const root = pluginsRoot()
   for (const [id, files] of Object.entries(BUILTIN_PLUGINS)) {
+    /* 用户主动删过这个内置插件 → 不再自动重建。
+     * 否则「删除」只是暂时的，下次启动又冒出来。 */
+    if (deletedBuiltins.has(id)) continue
+
     const dir = join(root, id)
     try {
       if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
@@ -972,6 +990,10 @@ export function installBuiltinPlugin(id: string): { ok: boolean; error?: string;
   if (!files) return { ok: false, error: '没有这个内置插件' }
 
   try {
+    /* 用户主动安装 → 清掉「已删除」标记，否则下次启动
+     * ensureBuiltinPlugins 仍然会跳过它 */
+    if (deletedBuiltins.delete(id)) saveData()
+
     const dir = join(pluginsRoot(), id)
     mkdirSync(dir, { recursive: true })
     writeFileSync(join(dir, 'plugin.json'), files.manifest, 'utf8')
@@ -1194,7 +1216,21 @@ export function pluginStorageRemove(id: string, key: string): void {
 export function removePlugin(id: string): { ok: boolean; error?: string } {
   const st = states.find((s) => s.manifest.id === id)
   if (!st) return { ok: false, error: '插件不存在' }
-  if (st.builtin) return { ok: false, error: '内置插件不能删除' }
+
+  /* 内置插件也允许删除。
+   *
+   * 原来的逻辑是「内置插件不能删除」，但那带来一个死循环：
+   * 内置插件同时也在远程仓库里（plugins/ 目录），用户想从远程
+   * 重装/升级时会一直报「插件已存在，请先卸载」，而卸载又被拒绝。
+   *
+   * 现在删除内置插件时记一条「用户主动删除了它」，之后
+   * ensureBuiltinPlugins 不再自动重建 —— 否则下次启动它又回来了，
+   * 用户会觉得「删不掉」。 */
+  if (st.builtin) {
+    deletedBuiltins.add(id)
+    saveData()
+  }
+
   try {
     rmSync(st.dir, { recursive: true, force: true })
     delete data.enabled[id]

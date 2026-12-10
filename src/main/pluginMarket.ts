@@ -57,37 +57,44 @@ const RAW_MIRRORS: string[] = [
 ]
 
 /**
- * 内置仓库。
+ * 内置仓库列表。
  *
- * 这里有一条重要的现实约束：**本应用的插件格式是专属的**
- * （plugin.json + 宿主 API 的 index.js），和浏览器扩展、油猴脚本
- * 都不兼容。网上没有现成的「BiliDesktop 插件仓库」，所以不能像
- * VS Code 那样直接列一堆第三方 marketplace 地址 —— 那些地址里
- * 全是 404 或者格式不对的东西，用户点进去只会看到报错。
+ * 设计要点（踩过坑之后的结果）：
  *
- * 因此第一个仓库是**本地内置仓库**（repo 为 BUILTIN_LOCAL_REPO），
- * 内容来自 src/main/plugins.ts 里的 BUILTIN_PLUGINS，离线可用、
- * 一键安装。后面几个是真实存在的参考仓库，供想写插件的人查阅。
+ * 1. **插件格式是专属的**。本应用用的是 plugin.json + 宿主 API 的
+ *    index.js，和浏览器扩展（manifest.json）、油猴脚本（@grant）
+ *    都不兼容。所以不能像 VS Code 那样随手列一堆第三方市场地址 ——
+ *    那些仓库里没有符合格式的 plugins/index.json，点进去只会 404。
+ *
+ * 2. **所以本项目的仓库自己就是插件仓库**。根目录下的 plugins/
+ *    目录（index.json + 每个插件一个子目录）就是标准格式，
+ *    插件市场直接从这个仓库拉取安装。这样"从 GitHub 下载安装"
+ *    是真实可用的，不是摆设。
+ *
+ * 3. **同时保留离线内置**。GitHub raw 在部分网络环境下完全不通
+ *    （实测官方源 + 多个镜像全失败），所以保留 builtin/local：
+ *    内容直接编进安装包，断网也能装。远程仓库拉不到时用户仍有
+ *    可用的插件，不会觉得整个插件系统是坏的。
  */
 const BUILTIN_LOCAL_REPO = 'builtin/local'
 
 const BUILTIN_REPOS: MarketRepo[] = [
   {
-    repo: BUILTIN_LOCAL_REPO,
-    name: '内置插件库',
-    description: '随客户端提供的插件，离线可装（推荐）',
+    repo: 'THE-DREAMSELLER/BiliDesktop',
+    name: 'BiliDesktop 官方插件库',
+    description: '本项目维护的插件，持续更新（推荐）',
     builtin: true
   },
   {
-    repo: 'THE-DREAMSELLER/BiliDesktop',
-    name: 'BiliDesktop 官方仓库',
-    description: '客户端源码与插件开发模板（docs/plugin-template）',
+    repo: BUILTIN_LOCAL_REPO,
+    name: '离线内置插件',
+    description: '打包在客户端里的插件，断网也能安装',
     builtin: true
   },
   {
     repo: 'SocialSisterYi/bilibili-API-collect',
     name: 'B站 API 文档（开发参考）',
-    description: '写插件时可查的接口文档，本身不含可直接安装的插件',
+    description: '写插件时可查的接口文档，本身不含可安装的插件',
     builtin: true
   }
 ]

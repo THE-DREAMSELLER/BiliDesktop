@@ -1,0 +1,262 @@
+/* 「关于」区块样式 */
+
+.wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ---------- 版本行 ---------- */
+
+.versionRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.versionInfo {
+  display: flex;
+  align-items: baseline;
+  gap: 9px;
+  min-width: 0;
+}
+
+.appName {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--text);
+  letter-spacing: 0.01em;
+}
+
+.version {
+  font-size: 12.5px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- 检查更新按钮 ---------- */
+
+.checkBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.16s ease;
+}
+
+.checkBtn:hover:not(:disabled) {
+  border-color: var(--pink);
+  color: var(--pink);
+  background: var(--pink-soft);
+}
+
+.checkBtn:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+/* 图标转圈。只转 svg，文字保持水平，读起来更稳 */
+.spin {
+  animation: aboutSpin 0.9s linear infinite;
+}
+
+@keyframes aboutSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- 检查结果提示 ---------- */
+
+.feedback {
+  padding: 9px 13px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  animation: aboutFadeIn 0.22s ease;
+}
+
+@keyframes aboutFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ok {
+  background: rgba(46, 204, 113, 0.12);
+  color: #1e9e58;
+  border: 1px solid rgba(46, 204, 113, 0.24);
+}
+
+.new {
+  background: var(--pink-soft);
+  color: var(--pink);
+  border: 1px solid rgba(251, 114, 153, 0.28);
+}
+
+.err {
+  background: rgba(231, 76, 60, 0.1);
+  color: #c0392b;
+  border: 1px solid rgba(231, 76, 60, 0.22);
+}
+
+/* 深色模式下这几组颜色的对比度需要单独调，否则字会糊在背景上 */
+:global([data-theme='dark']) .ok {
+  background: rgba(46, 204, 113, 0.14);
+  color: #5fd996;
+}
+
+:global([data-theme='dark']) .err {
+  background: rgba(231, 76, 60, 0.16);
+  color: #ff9b90;
+}
+
+/* ---------- 新版本下载区 ---------- */
+
+.updateBox {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 13px 15px;
+  border-radius: 10px;
+  background: var(--bg-hover);
+  border: 1px solid var(--border);
+}
+
+.updateHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.updateTitle {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.percent {
+  font-size: 12.5px;
+  color: var(--pink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.progressBar {
+  height: 5px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.progressFill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #fb7299, #ffb3c9);
+  transition: width 0.3s ease;
+}
+
+.primaryBtn {
+  align-self: flex-start;
+  padding: 8px 18px;
+  border: none;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #fb7299, #ff9ec4);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter 0.16s ease, transform 0.16s ease;
+}
+
+.primaryBtn:hover {
+  filter: brightness(1.06);
+  transform: translateY(-1px);
+}
+
+.updateHint {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+/* 更新说明折叠区 */
+.notes {
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.notes summary {
+  cursor: pointer;
+  color: var(--text-3);
+  user-select: none;
+}
+
+.notes summary:hover {
+  color: var(--pink);
+}
+
+.notesText {
+  margin: 8px 0 0;
+  padding: 9px 11px;
+  max-height: 180px;
+  overflow: auto;
+  border-radius: 7px;
+  background: var(--bg-card);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: inherit;
+}
+
+/* ---------- 项目链接 ---------- */
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-elevated);
+  color: var(--text-2);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.link:hover {
+  border-color: var(--pink);
+  color: var(--pink);
+  background: var(--pink-soft);
+}
+
+.footnote {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--text-3);
+}
