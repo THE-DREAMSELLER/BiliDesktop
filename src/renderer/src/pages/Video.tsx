@@ -137,6 +137,8 @@ export function VideoPage(): JSX.Element {
     coin: false,
     favorite: false
   })
+  /** 点赞成功的按钮弹跳（内联反馈，替代全局 toast） */
+  const [likePop, setLikePop] = useState(false)
   /** 弹幕加载失败提示（避免被误认为「该视频没有弹幕」） */
   const [danmakuError, setDanmakuError] = useState('')
 
@@ -560,7 +562,19 @@ export function VideoPage(): JSX.Element {
       // 点赞数即时 +/-1
       bumpStat({ like: next ? 1 : -1 })
       setTouched((t) => ({ ...t, like: true }))
-      toast(next ? '已点赞' : '已取消点赞', 'success')
+      /* 弹一下按钮做内联反馈。
+       * 只在「点赞」时弹，取消点赞不弹 —— 取消是个降温操作，
+       * 再加个弹跳反而像在庆祝。 */
+      if (next) {
+        setLikePop(true)
+        setTimeout(() => setLikePop(false), 460)
+      }
+      /* 不弹全局 toast。
+       *
+       * 按钮自身已经变成「已赞」+ 粉色高亮，统计数字也同步 +1 了，
+       * 信息已经足够。再弹一条「已点赞」属于重复告知，而且会挡住
+       * 内容区（用户反馈「提示太突兀」）。失败时仍然弹 toast ——
+       * 那种情况用户需要明确知道操作没成功。 */
     } catch (err) {
       toast((err as Error).message, 'error')
     }
@@ -1133,7 +1147,7 @@ export function VideoPage(): JSX.Element {
             </button>
 
             <button
-              className={`${styles.actionBtn} ${relation?.like ? styles.actionActive : ''}`}
+              className={`${styles.actionBtn} ${relation?.like ? styles.actionActive : ''} ${likePop ? styles.actionPop : ''}`}
               onClick={() => void handleLike()}
             >
               👍 {relation?.like ? '已赞' : '点赞'}

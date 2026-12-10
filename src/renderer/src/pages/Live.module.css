@@ -7,7 +7,54 @@
 }
 
 .header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
   margin-bottom: 16px;
+}
+
+.headerMain {
+  min-width: 0;
+}
+
+/* 列表刷新按钮 */
+.refreshBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-card);
+  color: var(--text-2);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.16s ease;
+}
+
+.refreshBtn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.refreshBtn:disabled {
+  cursor: default;
+  opacity: 0.72;
+}
+
+/* 图标转圈：只转 svg，文字不动，读起来更稳 */
+.refreshing svg {
+  animation: spinRefresh 0.85s linear infinite;
+}
+
+@keyframes spinRefresh {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .title {

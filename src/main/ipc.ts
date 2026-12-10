@@ -117,10 +117,16 @@ export function registerIpcHandlers(getWindow: WindowGetter): void {
 
   ipcMain.handle(
     IPC.VIDEO_SEARCH,
-    (_e, params: { keyword: string; page?: number; type?: 'video' | 'user'; order?: string }) =>
+    (
+      _e,
+      params: { keyword: string; page?: number; type?: 'video' | 'user' | 'live'; order?: string }
+    ) =>
       safe(async () => {
         if (params.type === 'user') {
           return await content.searchUsers({ keyword: params.keyword, page: params.page })
+        }
+        if (params.type === 'live') {
+          return await content.searchLives({ keyword: params.keyword, page: params.page })
         }
         return await content.searchVideos({
           keyword: params.keyword,

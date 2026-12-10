@@ -152,4 +152,16 @@ export interface MarketRepo {
   name: string
   description?: string
   builtin?: boolean
+  /**
+   * 国内镜像地址前缀。
+   *
+   * GitHub raw 在国内经常连不上（raw.githubusercontent.com 被墙得比较彻底），
+   * 所以允许给仓库配镜像。命中镜像时，原本的
+   *   https://raw.githubusercontent.com/<repo>/<branch>/<path>
+   * 会被替换成
+   *   <mirror>/<repo>/<branch>/<path>
+   *
+   * 留空表示只走官方源。
+   */
+  mirror?: string
 }

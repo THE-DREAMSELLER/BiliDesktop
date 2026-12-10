@@ -1,9 +1,14 @@
 /**
  * 全局提示组件
  *
- * 动效说明：入场用 toastIn（上浮+轻微放大），退场用 toastOut（淡出+上移）。
+ * 动效说明：入场用 toastIn（上浮+轻微放大），退场用 toastOut（淡出+下移）。
  * 退场需要先在状态里标记 leaving，等 CSS 动画播完（180ms）再真正移除，
  * 否则节点会瞬间消失、看不到任何过渡。
+ *
+ * 位置：底部居中，而不是顶部居中。
+ * 原来固定在 `top: header + 12px`，正好压在搜索栏和页面标题上 ——
+ * 点个赞弹出一条「已点赞」挡住标题，视觉上非常突兀。底部居中不遮
+ * 任何交互区域，视线扫过时也不打断阅读。
  */
 import { createContext, useCallback, useContext, useRef, useState } from 'react'
 import styles from './Toast.module.css'
@@ -24,7 +29,7 @@ interface ToastApi {
 const ToastContext = createContext<ToastApi | null>(null)
 
 /** 提示停留时长（毫秒） */
-const TOAST_DURATION = 3200
+const TOAST_DURATION = 2600
 /** 退场动画时长，需与 Toast.module.css 的 toastOut 保持一致 */
 const TOAST_EXIT = 180
 
@@ -32,6 +37,30 @@ export function useToast(): ToastApi {
   const ctx = useContext(ToastContext)
   if (!ctx) throw new Error('useToast 必须在 ToastProvider 内使用')
   return ctx
+}
+
+/** 图标用内联 SVG，比 ✓ / ✕ 这类字符更锐利、跨字体也一致 */
+function ToastIcon({ type }: { type: ToastType }): JSX.Element {
+  if (type === 'success') {
+    return (
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M4.5 12.5l5 5 10-10.5" />
+      </svg>
+    )
+  }
+  if (type === 'error') {
+    return (
+      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.2" strokeLinecap="round" aria-hidden="true">
+        <path d="M6 6l12 12M18 6L6 18" />
+      </svg>
+    )
+  }
+  return (
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+      <path d="M12 8.2v5.2" />
+      <circle cx="12" cy="17.2" r="1.15" fill="currentColor" stroke="none" />
+    </svg>
+  )
 }
 
 export function ToastProvider({ children }: { children: React.ReactNode }): JSX.Element {
@@ -64,11 +93,20 @@ export function ToastProvider({ children }: { children: React.ReactNode }): JSX.
           <div
             key={t.id}
             className={`${styles.toast} ${styles[t.type]} ${t.leaving ? styles.leaving : ''}`}
+            role="status"
           >
             <span className={styles.icon}>
-              {t.type === 'success' ? '✓' : t.type === 'error' ? '✕' : 'ℹ'}
+              <ToastIcon type={t.type} />
             </span>
             <span className={styles.message}>{t.message}</span>
+            {/* 底部进度条：直观告诉用户这条提示还剩多久消失，
+                比纯静止的卡片更容易让人安心 */}
+            {!t.leaving && (
+              <span
+                className={styles.bar}
+                style={{ animationDuration: `${TOAST_DURATION}ms` }}
+              />
+            )}
           </div>
         ))}
       </div>

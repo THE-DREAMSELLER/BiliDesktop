@@ -3,16 +3,16 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import type { SearchUser, SearchVideo } from '../../../shared/types'
+import type { SearchLive, SearchUser, SearchVideo } from '../../../shared/types'
 import { VideoCardItem } from '../components/VideoCard'
 import { EmptyState, ErrorState, GridSkeleton, Pagination } from '../components/ui'
 import { useApp } from '../lib/context'
 import { applyBlockFilter, buildRule } from '../lib/blocklist'
-import { avatarUrl, formatCount, unwrap } from '../lib/format'
+import { avatarUrl, formatCount, imageUrl, unwrap } from '../lib/format'
 import { addSearchHistory } from '../lib/searchHistory'
 import styles from './Search.module.css'
 
-type SearchTab = 'video' | 'user'
+type SearchTab = 'video' | 'user' | 'live'
 
 /** 视频搜索排序（对应 B 站 order 参数） */
 const ORDER_OPTIONS: { key: string; label: string }[] = [
@@ -34,6 +34,7 @@ export function SearchPage(): JSX.Element {
 
   const [videos, setVideos] = useState<SearchVideo[]>([])
   const [users, setUsers] = useState<SearchUser[]>([])
+  const [lives, setLives] = useState<SearchLive[]>([])
   const [hasMore, setHasMore] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -53,6 +54,12 @@ export function SearchPage(): JSX.Element {
           )
           setVideos(res.list)
           setHasMore(res.hasMore)
+        } else if (type === 'live') {
+          const res = unwrap(
+            await window.bili.search<SearchLive>({ keyword, page: p, type: 'live' })
+          )
+          setLives(res.list)
+          setHasMore(res.hasMore)
         } else {
           const res = unwrap(await window.bili.search<SearchUser>({ keyword, page: p, type: 'user' }))
           setUsers(res.list)
@@ -61,6 +68,7 @@ export function SearchPage(): JSX.Element {
       } catch (err) {
         setError((err as Error).message)
         if (type === 'video') setVideos([])
+        else if (type === 'live') setLives([])
         else setUsers([])
       } finally {
         setLoading(false)
@@ -112,6 +120,12 @@ export function SearchPage(): JSX.Element {
           >
             👤 UP主
           </button>
+          <button
+            className={`${styles.tab} ${tab === 'live' ? styles.tabActive : ''}`}
+            onClick={() => switchTab('live')}
+          >
+            📺 直播
+          </button>
         </div>
       </div>
 
@@ -133,6 +147,12 @@ export function SearchPage(): JSX.Element {
       {loading ? (
         tab === 'video' ? (
           <GridSkeleton count={12} />
+        ) : tab === 'live' ? (
+          <div className={styles.liveGrid}>
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div key={i} className="skeleton" style={{ height: 190, borderRadius: 12 }} />
+            ))}
+          </div>
         ) : (
           <div className={styles.userSkeleton}>
             {Array.from({ length: 6 }).map((_, i) => (
@@ -150,6 +170,53 @@ export function SearchPage(): JSX.Element {
             <div className={styles.videoGrid}>
               {visibleVideos.map((v, i) => (
                 <VideoCardItem key={v.bvid} video={v} />
+              ))}
+            </div>
+            <Pagination page={page} hasMore={hasMore} loading={loading} onChange={changePage} />
+          </>
+        )
+      ) : tab === 'live' ? (
+        lives.length === 0 ? (
+          <EmptyState icon="📺" title="没有找到相关直播间" desc="换个关键词试试吧" />
+        ) : (
+          <>
+            <div className={styles.liveGrid}>
+              {lives.map((l) => (
+                <button
+                  key={l.roomId}
+                  className={styles.liveCard}
+                  onClick={() => navigate(`/live?room=${l.roomId}`)}
+                  title={`进入 ${l.uname} 的直播间`}
+                >
+                  <div className={styles.liveCoverWrap}>
+                    <img
+                      className={styles.liveCover}
+                      src={imageUrl(l.cover, 400)}
+                      alt={l.title}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                    />
+                    <span className={styles.liveTag}>
+                      <span className={styles.liveDot} />
+                      直播中
+                    </span>
+                    <span className={styles.liveOnline}>{formatCount(l.online)} 人气</span>
+                  </div>
+                  <div className={styles.liveBody}>
+                    <div className={styles.liveTitle}>{l.title || '无标题'}</div>
+                    <div className={styles.liveFoot}>
+                      <img
+                        className={styles.liveFace}
+                        src={avatarUrl(l.face, 48)}
+                        alt={l.uname}
+                        loading="lazy"
+                        referrerPolicy="no-referrer"
+                      />
+                      <span className={styles.liveUname}>{l.uname}</span>
+                      {l.cateName && <span className={styles.liveCate}>{l.cateName}</span>}
+                    </div>
+                  </div>
+                </button>
               ))}
             </div>
             <Pagination page={page} hasMore={hasMore} loading={loading} onChange={changePage} />

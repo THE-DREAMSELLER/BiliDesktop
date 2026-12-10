@@ -202,6 +202,43 @@ export function LivePage(): JSX.Element {
     void loadRooms({ page: 1, areaId: activeSub, parentAreaId: activeArea })
   }, [activeArea, activeSub, loadRooms])
 
+  /* 手动刷新当前列表。
+   *
+   * 和「切换分区」触发的加载不同，这里要：
+   *   - 保留当前分区，只重拉第一页
+   *   - 单独维护 refreshing，避免整个列表闪成骨架屏
+   *     （loadRooms 会把 loading 置 true，直接复用会让列表闪一下，
+   *     看起来像页面崩了重载）
+   *   - 加一点最小耗时，否则本地缓存命中时按钮闪一下就好，
+   *     用户会以为没点上 */
+  const [refreshing, setRefreshing] = useState(false)
+  const refreshRooms = useCallback(async (): Promise<void> => {
+    if (refreshing) return
+    setRefreshing(true)
+    const startedAt = Date.now()
+    try {
+      let list: LiveRoom[]
+      if (activeSub) {
+        list = unwrap(await window.bili.live.byArea({ areaId: activeSub, page: 1, pageSize: 30 }))
+      } else if (activeArea) {
+        list = unwrap(await window.bili.live.byArea({ parentAreaId: activeArea, page: 1, pageSize: 30 }))
+      } else {
+        list = unwrap(await window.bili.live.recommend({ page: 1, pageSize: 30 }))
+      }
+      setRooms(list)
+      setPage(1)
+      setHasMore(list.length >= 20)
+      toast('已刷新', 'success')
+    } catch (err) {
+      toast((err as Error).message, 'error')
+    } finally {
+      /* 少于 600ms 就补到 600ms，让「刷新中」有个可感知的过程 */
+      const elapsed = Date.now() - startedAt
+      if (elapsed < 600) await new Promise((r) => setTimeout(r, 600 - elapsed))
+      setRefreshing(false)
+    }
+  }, [activeArea, activeSub, refreshing, toast])
+
   /* ================= 无限滚动 ================= */
   useEffect(() => {
     const el = document.querySelector<HTMLElement>('main[class*="content"]')
@@ -750,10 +787,26 @@ export function LivePage(): JSX.Element {
   return (
     <div className={styles.page}>
       <div className={styles.header}>
-        <h1 className={styles.title}>直播</h1>
-        <p className={styles.subtitle}>
-          {activeArea ? `分区：${currentArea?.name ?? ''}` : '推荐直播'}
-        </p>
+        <div className={styles.headerMain}>
+          <h1 className={styles.title}>直播</h1>
+          <p className={styles.subtitle}>
+            {activeArea ? `分区：${currentArea?.name ?? ''}` : '推荐直播'}
+          </p>
+        </div>
+        {/* 刷新按钮：重新拉当前分区的第一页。
+         * 推荐流的排序会随时间变化，卡住或想换一批时用得上。 */}
+        <button
+          className={`${styles.refreshBtn} ${refreshing ? styles.refreshing : ''}`}
+          onClick={() => void refreshRooms()}
+          disabled={refreshing}
+          title="刷新直播间列表"
+        >
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M21 12a9 9 0 1 1-3.2-6.9" />
+            <path d="M21 3.6V9h-5.4" />
+          </svg>
+          <span>{refreshing ? '刷新中' : '刷新'}</span>
+        </button>
       </div>
 
       {/* 一级分区 */}

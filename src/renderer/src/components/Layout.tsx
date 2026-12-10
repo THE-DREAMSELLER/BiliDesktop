@@ -381,7 +381,7 @@ export function Layout(): JSX.Element {
 
           <div className={styles.sidebarFooter}>
             <div className={styles.tip}>第三方客户端 · 仅供学习</div>
-            <div className={styles.version}>v1.6.0</div>
+            <div className={styles.version}>v1.6.1</div>
           </div>
         </aside>
 

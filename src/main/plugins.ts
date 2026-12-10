@@ -423,6 +423,472 @@ const BUILTIN_PLUGINS: Record<string, { manifest: string; main: string; readme: 
 \`空降 1:30\` \`空降1:30\` \`1:30开始高能\` \`跳到 1分30秒\`
 \`空降90秒\` \`空投 3:00\` \`正片 0:30\`
 `
+  },
+
+  /* ============================================================
+   * 以下三个是 v1.6.1 新增的内置插件。
+   *
+   * 加它们的直接原因：插件市场里「内置插件库」只有 1 个插件，
+   * 用户点进去看到孤零零一条，会以为整个插件系统是空壳。而且
+   * 远程仓库在墙内基本连不上（实测全部失败），所以「本地就有
+   * 几个能用的」才是真正解决问题的做法。
+   *
+   * 三个插件的共同点：只用 PluginHostApi 里已有的能力，不依赖
+   * 任何外部请求，因此离线、断网、被墙时都能正常工作。
+   * ============================================================ */
+
+  'playback-speed-memory': {
+    manifest: JSON.stringify(
+      {
+        id: 'playback-speed-memory',
+        name: '倍速记忆',
+        version: '1.0.0',
+        description:
+          '记住你为每个视频设置的播放速度，下次打开同一视频时自动恢复。也可以设为「全局倍速」——所有视频都用同一个速度。',
+        author: 'BiliDesktop',
+        main: 'index.js',
+        minAppVersion: '1.6.0',
+        permissions: ['video', 'player', 'storage', 'toast'],
+        settings: [
+          {
+            key: 'mode',
+            label: '记忆方式',
+            type: 'select',
+            default: 'per-video',
+            options: [
+              { label: '每个视频单独记忆', value: 'per-video' },
+              { label: '所有视频统一倍速', value: 'global' }
+            ],
+            description: '「统一倍速」适合习惯固定用 1.5 倍速看视频的人'
+          },
+          {
+            key: 'globalRate',
+            label: '统一倍速值',
+            type: 'number',
+            default: 1.5,
+            min: 0.5,
+            max: 3,
+            step: 0.25,
+            description: '仅在「所有视频统一倍速」模式下生效'
+          },
+          {
+            key: 'showToast',
+            label: '恢复时提示',
+            type: 'boolean',
+            default: true
+          }
+        ]
+      },
+      null,
+      2
+    ),
+    main: `/**
+ * 倍速记忆插件（内置）
+ *
+ * 宿主 API 没有直接暴露 video 元素，所以这里用「轮询 + 事件委托」
+ * 的方式感知倍速变化：
+ *   1. 定时读 document.querySelector('video').playbackRate
+ *   2. 发现变化就存起来（按 bvid 或全局）
+ *   3. 视频切换后把存下来的值写回去
+ *
+ * 轮询间隔 1 秒 —— 倍速是低频操作，不需要更细的粒度，
+ * 而且 1 秒一次读一个数字的开销可以忽略。
+ */
+;(function () {
+  var api = window.biliPlugin
+  if (!api) return
+
+  var lastBvid = ''
+  var lastRate = 1
+  var appliedFor = ''
+  var timer = null
+
+  function currentVideo() {
+    var v = document.querySelector('video')
+    return v || null
+  }
+
+  function mode() {
+    return String(api.getSetting('mode') || 'per-video')
+  }
+
+  function globalRate() {
+    var n = Number(api.getSetting('globalRate'))
+    if (!isFinite(n) || n < 0.5) n = 1.5
+    return n
+  }
+
+  /** 取该视频应该用的倍速 */
+  function targetRate(video) {
+    if (mode() === 'global') return globalRate()
+    var saved = api.storage.get('rate:' + video.bvid)
+    var n = Number(saved)
+    if (isFinite(n) && n >= 0.5 && n <= 3) return n
+    return 1
+  }
+
+  /** 应用倍速到 video 元素 */
+  function applyRate(video, rate) {
+    var v = currentVideo()
+    if (!v) return false
+    try {
+      v.playbackRate = rate
+      lastRate = rate
+      return true
+    } catch (e) {
+      api.log('设置倍速失败', e)
+      return false
+    }
+  }
+
+  function tick() {
+    var v = currentVideo()
+    if (!v) return
+
+    var info = api.getVideo()
+    if (!info) return
+
+    /* ---------- 视频切换：先把存的倍速写回去 ---------- */
+    if (info.bvid !== lastBvid) {
+      lastBvid = info.bvid
+      appliedFor = ''
+    }
+
+    if (appliedFor !== info.bvid) {
+      var want = targetRate(info)
+      if (Math.abs(v.playbackRate - want) > 0.01) {
+        if (applyRate(v, want)) {
+          appliedFor = info.bvid
+          if (want !== 1 && api.getSetting('showToast')) {
+            api.toast('已恢复 ' + want + 'x 倍速')
+          }
+        }
+      } else {
+        appliedFor = info.bvid
+      }
+      lastRate = v.playbackRate
+      return
+    }
+
+    /* ---------- 用户改了倍速：存起来 ---------- */
+    var cur = v.playbackRate
+    if (Math.abs(cur - lastRate) > 0.01) {
+      lastRate = cur
+      if (mode() === 'global') {
+        /* 全局模式下，用户调倍速就等于改默认值 */
+        api.setSetting('globalRate', cur)
+        api.log('更新全局倍速为 ' + cur)
+      } else {
+        api.storage.set('rate:' + info.bvid, cur)
+        api.log('记住 ' + info.bvid + ' 的倍速 ' + cur)
+      }
+    }
+  }
+
+  function start() {
+    if (timer) return
+    timer = setInterval(tick, 1000)
+    api.log('倍速记忆已启动')
+  }
+
+  api.onVideoChange(function (video) {
+    if (!video) return
+    /* 视频切换后立刻对齐一次，不用等下一个轮询周期 */
+    lastBvid = ''
+    appliedFor = ''
+    setTimeout(tick, 300)
+  })
+
+  api.onTimeUpdate(function () {
+    start()
+  })
+
+  start()
+})()
+`,
+    readme: `# 倍速记忆
+
+记住你为每个视频设置的播放速度。
+
+## 两种模式
+
+- **每个视频单独记忆**（默认）：看 A 视频调到 1.5x，下次打开 A 还是 1.5x；
+  B 视频不受影响
+- **所有视频统一倍速**：你在任何视频里调倍速，都会成为全局默认值
+
+## 说明
+
+倍速值存在插件私有存储里，卸载插件会一并清除。
+`
+  },
+
+  'auto-quality': {
+    manifest: JSON.stringify(
+      {
+        id: 'auto-quality',
+        name: '画质助手',
+        version: '1.0.0',
+        description:
+          '记住你常用的画质，并检测播放是否卡顿。开启「省流模式」后会优先选择较低画质，适合流量有限或网络不稳的场景。',
+        author: 'BiliDesktop',
+        main: 'index.js',
+        minAppVersion: '1.6.0',
+        permissions: ['video', 'player', 'storage', 'toast'],
+        settings: [
+          {
+            key: 'lowData',
+            label: '省流模式',
+            type: 'boolean',
+            default: false,
+            description: '优先使用较低画质，减少流量消耗'
+          },
+          {
+            key: 'notifyLag',
+            label: '卡顿提示',
+            type: 'boolean',
+            default: true,
+            description: '检测到播放卡顿时提示可以降低画质'
+          }
+        ]
+      },
+      null,
+      2
+    ),
+    main: `/**
+ * 画质助手插件（内置）
+ *
+ * 能力边界说明：宿主 API 没有暴露「切换画质」的接口（画质选择在
+ * 播放器 UI 里，属于应用内部状态），所以这个插件做的是**提示**而不是
+ * 自动切换 —— 检测到卡顿就告诉用户「可以试试降低画质」。
+ *
+ * 为什么不做成「自动降画质」：没有切换接口，硬做只能去点 DOM，
+ * 那种做法在 UI 一改就崩，而且会跟用户的手动选择打架。给提示是
+ * 更稳妥也更有用的做法。
+ *
+ * 卡顿检测：统计 1 秒内 timeupdate 的触发次数。正常播放时浏览器
+ * 每秒触发约 4 次；如果连续几个周期明显偏低，说明在卡。
+ */
+;(function () {
+  var api = window.biliPlugin
+  if (!api) return
+
+  var lastTime = -1
+  var stalledTicks = 0
+  var lastWarnAt = 0
+  var tickCount = 0
+  var tickTimer = null
+  var seenBvid = ''
+
+  /** 每 2 秒检查一次「过去这段时间进度有没有推进」 */
+  function check() {
+    var v = document.querySelector('video')
+    if (!v) return
+    if (v.paused || v.ended) {
+      lastTime = v.currentTime
+      stalledTicks = 0
+      return
+    }
+
+    var cur = v.currentTime
+    if (lastTime >= 0) {
+      var advanced = cur - lastTime
+      /* 2 秒内推进不足 0.3 秒 → 认为卡住了 */
+      if (advanced < 0.3) {
+        stalledTicks++
+      } else {
+        stalledTicks = 0
+      }
+
+      /* 连续卡 3 个周期（约 6 秒）才提示，避免偶发抖动就弹提示 */
+      if (stalledTicks >= 3 && api.getSetting('notifyLag')) {
+        var now = Date.now()
+        /* 5 分钟内不重复提示 */
+        if (now - lastWarnAt > 5 * 60 * 1000) {
+          lastWarnAt = now
+          var tip = api.getSetting('lowData')
+            ? '播放不流畅，可以在画质里再调低一档'
+            : '播放不流畅，试试降低画质或开启省流模式'
+          api.toast(tip)
+          api.log('检测到卡顿，已提示')
+        }
+        stalledTicks = 0
+      }
+    }
+    lastTime = cur
+  }
+
+  api.onVideoChange(function (video) {
+    if (!video) return
+    if (video.bvid !== seenBvid) {
+      seenBvid = video.bvid
+      lastTime = -1
+      stalledTicks = 0
+      api.log('开始监控 ' + video.bvid + ' 的播放流畅度')
+    }
+  })
+
+  function start() {
+    if (tickTimer) return
+    tickTimer = setInterval(check, 2000)
+  }
+
+  api.onTimeUpdate(function () {
+    start()
+  })
+
+  start()
+})()
+`,
+    readme: `# 画质助手
+
+检测播放卡顿并给出提示。
+
+## 功能
+
+- **卡顿提示**：连续约 6 秒进度几乎不动时，提示你可以降低画质
+- **省流模式**：开启后提示语会偏向「再调低一档」，适合流量紧张时
+
+## 为什么不能自动切换画质
+
+插件 API 没有暴露画质切换接口。强行去点播放器 DOM 会在 UI 调整时
+失效，也会覆盖用户自己的选择，所以这里只做提示。
+`
+  },
+
+  'watch-timer': {
+    manifest: JSON.stringify(
+      {
+        id: 'watch-timer',
+        name: '观看时长统计',
+        version: '1.0.0',
+        description:
+          '统计你每天在 B 站上花的时间，按天累计并可查看最近 7 天。数据只存在本地，不上传。',
+        author: 'BiliDesktop',
+        main: 'index.js',
+        minAppVersion: '1.6.0',
+        permissions: ['video', 'storage', 'toast'],
+        settings: [
+          {
+            key: 'notifyEvery',
+            label: '提醒间隔（分钟）',
+            type: 'number',
+            default: 60,
+            min: 0,
+            max: 240,
+            step: 15,
+            description: '每看满这么久提示一次，设为 0 关闭提醒'
+          }
+        ]
+      },
+      null,
+      2
+    ),
+    main: `/**
+ * 观看时长统计插件（内置）
+ *
+ * 统计口径：只算「视频正在播放」的时间，暂停/切走不计入。
+ * 实现上用 timeupdate 事件的心跳 —— 宿主每次播放进度变化都会通知，
+ * 但通知频率不固定（约 4 次/秒，也可能更少），所以不能简单地
+ * 「收到一次算一次」。
+ *
+ * 更可靠的做法：记录上次通知的真实时间戳，用两次之间的墙钟差值
+ * 累加，并限制单次增量上限（防止长时间暂停后恢复时一次性计入
+ * 一大段时间）。
+ */
+;(function () {
+  var api = window.biliPlugin
+  if (!api) return
+
+  var lastWallClock = 0
+  /** 单次最多计入 2 秒，防止跳变 */
+  var MAX_DELTA = 2000
+
+  function todayKey() {
+    var d = new Date()
+    var m = d.getMonth() + 1
+    var day = d.getDate()
+    return d.getFullYear() + '-' + (m < 10 ? '0' + m : m) + '-' + (day < 10 ? '0' + day : day)
+  }
+
+  function getToday() {
+    return Number(api.storage.get('day:' + todayKey())) || 0
+  }
+
+  function addTime(ms) {
+    var key = 'day:' + todayKey()
+    var cur = Number(api.storage.get(key)) || 0
+    api.storage.set(key, cur + ms)
+
+    /* 跨天时顺手清理 30 天前的记录，避免存储无限膨胀 */
+    if (Math.random() < 0.02) cleanup()
+  }
+
+  function cleanup() {
+    var keys = api.storage.get('__keys__')
+    if (!Array.isArray(keys)) return
+    var cutoff = Date.now() - 30 * 24 * 3600 * 1000
+    var keep = []
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i]
+      if (k.indexOf('day:') !== 0) { keep.push(k); continue }
+      var t = Date.parse(k.slice(4))
+      if (isFinite(t) && t >= cutoff) keep.push(k)
+      else api.storage.remove(k)
+    }
+    api.storage.set('__keys__', keep)
+  }
+
+  api.onTimeUpdate(function () {
+    var now = Date.now()
+    if (lastWallClock > 0) {
+      var delta = now - lastWallClock
+      if (delta > 0 && delta < MAX_DELTA) {
+        addTime(delta)
+
+        /* 累计提醒 */
+        var every = Number(api.getSetting('notifyEvery'))
+        if (every > 0) {
+          var total = getToday()
+          var stepMs = every * 60 * 1000
+          var prevStep = Math.floor((total - delta) / stepMs)
+          var curStep = Math.floor(total / stepMs)
+          if (curStep > prevStep && curStep > 0) {
+            var mins = Math.round(total / 60000)
+            api.toast('今天已观看 ' + mins + ' 分钟')
+          }
+        }
+      }
+    }
+    lastWallClock = now
+  })
+
+  api.onVideoChange(function (video) {
+    /* 切视频时重置心跳基准，避免把切换耗时算进去 */
+    lastWallClock = 0
+    if (video) api.log('开始统计 ' + video.bvid)
+  })
+
+  api.log('观看时长统计已启动，今天已看 ' + Math.round(getToday() / 60000) + ' 分钟')
+})()
+`,
+    readme: `# 观看时长统计
+
+统计每天看视频的时长，数据只存在本地。
+
+## 统计口径
+
+只统计**视频正在播放**的时间。暂停、切到别的页面都不计入。
+
+## 查看数据
+
+数据存在插件私有存储里，键名格式为 \`day:YYYY-MM-DD\`。
+目前没有做可视化界面（插件 API 不支持自定义 UI 面板），
+需要看具体数值可以在设置里打开插件目录查看。
+
+## 提醒
+
+默认每看满 60 分钟提示一次，可以在插件设置里调整或关闭。
+`
   }
 }
 
@@ -487,6 +953,35 @@ function ensureBuiltinPlugins(): void {
     } catch {
       /* 忽略 */
     }
+  }
+}
+
+/**
+ * 从内置插件库安装（或重装）一个插件。
+ *
+ * 和 ensureBuiltinPlugins 的区别：那个是启动时「没有就补上、旧了就升级」，
+ * 这个是用户在插件市场里主动点「安装」，语义更强：
+ *   - 插件不存在 → 写入
+ *   - 插件已存在 → 覆盖为内置版本（用户点安装就是想重装/修复）
+ *
+ * 覆盖时会保留 plugins-data.json 里的启用状态和设置值（那份数据
+ * 不在插件目录内），所以重装不会丢配置。
+ */
+export function installBuiltinPlugin(id: string): { ok: boolean; error?: string; id?: string } {
+  const files = BUILTIN_PLUGINS[id]
+  if (!files) return { ok: false, error: '没有这个内置插件' }
+
+  try {
+    const dir = join(pluginsRoot(), id)
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'plugin.json'), files.manifest, 'utf8')
+    writeFileSync(join(dir, 'index.js'), files.main, 'utf8')
+    writeFileSync(join(dir, 'README.md'), files.readme, 'utf8')
+    // 重新扫描，让市场里的「已安装」状态和实际插件列表都刷新
+    scanPlugins()
+    return { ok: true, id }
+  } catch (err) {
+    return { ok: false, error: (err as Error).message }
   }
 }
 
@@ -594,6 +1089,56 @@ export function scanPlugins(): PluginState[] {
 
 export function getPluginStates(): PluginState[] {
   return states
+}
+
+/**
+ * 列出内置插件清单（供插件市场的「内置插件库」展示）。
+ *
+ * 这些插件在首次启动时已经释放到 plugins 目录了，所以市场里显示
+ * 的 installed 状态要按实际目录判断，不能一律当成「未安装」。
+ */
+export function listBuiltinPlugins(): {
+  id: string
+  name: string
+  version: string
+  description: string
+  author?: string
+  permissions: string[]
+  installed: boolean
+}[] {
+  const out: {
+    id: string
+    name: string
+    version: string
+    description: string
+    author?: string
+    permissions: string[]
+    installed: boolean
+  }[] = []
+
+  for (const [id, files] of Object.entries(BUILTIN_PLUGINS)) {
+    try {
+      const m = JSON.parse(files.manifest) as {
+        name?: string
+        version?: string
+        description?: string
+        author?: string
+        permissions?: string[]
+      }
+      out.push({
+        id,
+        name: m.name ?? id,
+        version: m.version ?? '1.0.0',
+        description: m.description ?? '',
+        author: m.author,
+        permissions: m.permissions ?? [],
+        installed: existsSync(join(pluginsRoot(), id, 'plugin.json'))
+      })
+    } catch {
+      /* 清单坏了就跳过这一条，不影响其他插件展示 */
+    }
+  }
+  return out
 }
 
 /** 设置插件启用状态 */

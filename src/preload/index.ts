@@ -79,7 +79,7 @@ const api = {
   popular: (params: { page?: number }) => invoke<Paged<VideoCard>>(IPC.VIDEO_POPULAR, params),
   region: (params: { tid: number; name?: string; page?: number }) =>
     invoke<Paged<VideoCard>>(IPC.VIDEO_REGION, params),
-  search: <T>(params: { keyword: string; page?: number; type?: 'video' | 'user'; order?: string }) =>
+  search: <T>(params: { keyword: string; page?: number; type?: 'video' | 'user' | 'live'; order?: string }) =>
     invoke<Paged<T>>(IPC.VIDEO_SEARCH, params),
   /** 搜索联想词（输入辅助，失败返回空数组） */
   searchSuggest: (term: string) => invoke<string[]>(IPC.SEARCH_SUGGEST, term),

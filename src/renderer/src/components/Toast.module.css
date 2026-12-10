@@ -1,36 +1,52 @@
+/* 提示容器：底部居中。
+ *
+ * 为什么从顶部改到底部：
+ *   原来 top: header+12px，正好盖住搜索栏和页面标题。点个赞弹出
+ *   「已点赞」，标题被挡一下，非常突兀。底部不遮任何交互区，
+ *   视线也不会被打断。
+ *
+ * 用 bottom 而不是 translateY 定位，避免和入场动画的 transform 打架。 */
 .stack {
   position: fixed;
-  top: calc(var(--header-h) + 12px);
+  bottom: 34px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 2000;
   display: flex;
-  flex-direction: column;
-  gap: 8px;
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 9px;
   pointer-events: none;
 }
 
 .toast {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 10px 18px;
-  border-radius: 999px;
-  font-size: 13px;
+  gap: 10px;
+  padding: 11px 20px 12px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
   color: var(--text);
   background: var(--bg-elevated);
-  box-shadow: var(--shadow-lg);
+  box-shadow:
+    0 6px 24px rgba(0, 0, 0, 0.16),
+    0 1px 3px rgba(0, 0, 0, 0.08);
   border: 1px solid var(--border);
-  animation: toastIn var(--dur-slow) var(--ease-emphasized);
+  animation: toastIn 0.26s cubic-bezier(0.22, 1.2, 0.36, 1);
   white-space: nowrap;
-  max-width: 70vw;
+  max-width: 72vw;
+  overflow: hidden;
   will-change: transform, opacity;
 }
 
+/* 入场：从下方轻轻托起，配合底部位置更自然 */
 @keyframes toastIn {
   from {
     opacity: 0;
-    transform: translateY(-12px) scale(0.95);
+    transform: translateY(14px) scale(0.96);
   }
   to {
     opacity: 1;
@@ -38,10 +54,10 @@
   }
 }
 
-/* 退场：向上淡出并轻微缩小，比「瞬间消失」自然。
-   时长 180ms，需与 Toast.tsx 的 TOAST_EXIT 保持一致。 */
+/* 退场：向下淡出并轻微缩小。时长 180ms，
+   需与 Toast.tsx 的 TOAST_EXIT 保持一致。 */
 .toast.leaving {
-  animation: toastOut 180ms var(--ease-in) forwards;
+  animation: toastOut 180ms ease-in forwards;
 }
 
 @keyframes toastOut {
@@ -51,35 +67,71 @@
   }
   to {
     opacity: 0;
-    transform: translateY(-8px) scale(0.96);
+    transform: translateY(8px) scale(0.97);
   }
 }
 
+/* 图标：圆形底色 + 白色图形。用 SVG 而非字符，边缘更锐利 */
 .icon {
   display: grid;
   place-items: center;
-  width: 18px;
-  height: 18px;
+  width: 19px;
+  height: 19px;
   border-radius: 50%;
-  font-size: 11px;
-  font-weight: 700;
   color: #fff;
   flex-shrink: 0;
 }
 
+/* 成功：粉色主题（原来是绿色，和软件整体配色不搭） */
 .success .icon {
-  background: #2ecc71;
+  background: linear-gradient(135deg, #fb7299, #ff9ec4);
 }
 
 .error .icon {
-  background: #e74c3c;
+  background: linear-gradient(135deg, #e8574f, #f27c72);
 }
 
 .info .icon {
-  background: var(--blue, #00a1d6);
+  background: linear-gradient(135deg, #6f9ee8, #8fb8f2);
+}
+
+/* 成功提示左侧加一条粉色高光，强化「操作生效了」的观感 */
+.success {
+  border-color: rgba(251, 114, 153, 0.34);
 }
 
 .message {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* 底部进度条：走完即消失，给用户一个时间预期 */
+.bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: 100%;
+  transform-origin: left center;
+  background: linear-gradient(90deg, #fb7299, #ffb3c9);
+  animation-name: toastBar;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+.info .bar {
+  background: linear-gradient(90deg, #6f9ee8, #a8c8f5);
+}
+
+.error .bar {
+  background: linear-gradient(90deg, #e8574f, #f4a49c);
+}
+
+@keyframes toastBar {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
 }

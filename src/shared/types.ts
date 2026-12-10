@@ -767,3 +767,28 @@ export interface LiveSubtitleResult {
   /** 不支持时的原因（给用户看） */
   reason?: string
 }
+/** 直播搜索结果 */
+export interface SearchLive {
+  /** 直播间号 */
+  roomId: number
+  /** 短号（0 表示没有） */
+  shortId: number
+  /** 主播 mid */
+  uid: number
+  /** 主播昵称 */
+  uname: string
+  /** 主播头像 */
+  face: string
+  /** 直播间标题 */
+  title: string
+  /** 封面（直播关键帧） */
+  cover: string
+  /** 分区名 */
+  cateName: string
+  /** 人气值 */
+  online: number
+  /** 关注数 */
+  attentions: number
+  /** 1 = 直播中，2 = 未开播 */
+  liveStatus: number
+}

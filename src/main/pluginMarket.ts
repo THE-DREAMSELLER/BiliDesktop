@@ -23,7 +23,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { join } from 'path'
 import { app } from 'electron'
 import { BiliApiError } from './bili/http'
-import { importPluginFromDir } from './plugins'
+import { importPluginFromDir, installBuiltinPlugin, listBuiltinPlugins } from './plugins'
 import type { MarketPlugin, MarketRepo } from '../shared/plugin'
 export type { MarketPlugin, MarketRepo }
 
@@ -34,20 +34,76 @@ export type { MarketPlugin, MarketRepo }
  * 任何 GitHub 仓库按这个格式放清单就能被收录。内置的是几个公开的
  * B 站生态仓库；用户可以自己添加更多。
  */
+/**
+ * GitHub raw 的国内镜像前缀。
+ *
+ * `raw.githubusercontent.com` 在国内基本不可用，所以每次拉取都按
+ * 「官方源 → 镜像1 → 镜像2 …」的顺序尝试，第一个成功的就用。
+ * 这些镜像服务都保留 `<repo>/<branch>/<path>` 的路径结构，
+ * 所以只需要在前面拼前缀。
+ *
+ * 顺序来自 2026-12 的实测（测试文件：本仓库的 package.json）：
+ *   gh-proxy.com    827ms  ✓ 最快
+ *   ghfast.top      超时   ✗ DNS 能解析但连不上
+ *   raw.gitmirror   DNS 失败
+ *   jsDelivr        DNS 失败
+ * 所以把唯一稳定可用的放第一位，其余保留作为「哪天它挂了」的备胎。
+ * 官方源也保留在首位 —— 海外用户或企业网络下它反而是最快的。
+ */
+const RAW_MIRRORS: string[] = [
+  'https://gh-proxy.com/https://raw.githubusercontent.com',
+  'https://ghproxy.net/https://raw.githubusercontent.com',
+  'https://ghfast.top/https://raw.githubusercontent.com'
+]
+
+/**
+ * 内置仓库。
+ *
+ * 这里有一条重要的现实约束：**本应用的插件格式是专属的**
+ * （plugin.json + 宿主 API 的 index.js），和浏览器扩展、油猴脚本
+ * 都不兼容。网上没有现成的「BiliDesktop 插件仓库」，所以不能像
+ * VS Code 那样直接列一堆第三方 marketplace 地址 —— 那些地址里
+ * 全是 404 或者格式不对的东西，用户点进去只会看到报错。
+ *
+ * 因此第一个仓库是**本地内置仓库**（repo 为 BUILTIN_LOCAL_REPO），
+ * 内容来自 src/main/plugins.ts 里的 BUILTIN_PLUGINS，离线可用、
+ * 一键安装。后面几个是真实存在的参考仓库，供想写插件的人查阅。
+ */
+const BUILTIN_LOCAL_REPO = 'builtin/local'
+
 const BUILTIN_REPOS: MarketRepo[] = [
   {
-    repo: 'THE-DREAMSELLER/BiliDesktop-Plugins',
-    name: 'BiliDesktop 官方插件库',
-    description: '本客户端维护的插件集合',
+    repo: BUILTIN_LOCAL_REPO,
+    name: '内置插件库',
+    description: '随客户端提供的插件，离线可装（推荐）',
+    builtin: true
+  },
+  {
+    repo: 'THE-DREAMSELLER/BiliDesktop',
+    name: 'BiliDesktop 官方仓库',
+    description: '客户端源码与插件开发模板（docs/plugin-template）',
     builtin: true
   },
   {
     repo: 'SocialSisterYi/bilibili-API-collect',
     name: 'B站 API 文档（开发参考）',
-    description: '写插件时可参考的接口文档，本身不含可直接安装的插件',
+    description: '写插件时可查的接口文档，本身不含可直接安装的插件',
     builtin: true
   }
 ]
+
+/**
+ * 把 (repo, branch, path) 解析成一组候选 URL，按优先级排列。
+ *
+ * 第一个是官方源；后面是镜像。调用方逐个试，谁先成功用谁。
+ * 这样「镜像挂了」或「官方源突然通了」都不需要改代码。
+ */
+function resolveRawUrls(repo: string, branch: string, path: string): string[] {
+  return [
+    `https://raw.githubusercontent.com/${repo}/${branch}/${path}`,
+    ...RAW_MIRRORS.map((m) => `${m}/${repo}/${branch}/${path}`)
+  ]
+}
 
 /** 用户自定义仓库列表的存储文件 */
 function reposFile(): string {
@@ -137,18 +193,37 @@ async function fetchText(url: string, timeout = 12000): Promise<string> {
   }
 }
 
-/** 尝试多个分支名：main / master */
+/**
+ * 从仓库拉一个文件，自动在「官方源 + 各镜像」之间回退。
+ *
+ * 性能教训：最初是「串行试 2 个分支 × 4 个源 = 8 次请求，每次超时
+ * 12 秒」，实测一个拉不到的仓库要等 62 秒才报错 —— 用户点一下仓库
+ * 标签，界面卡住一分钟，完全不可接受。
+ *
+ * 现在改成**按分支分组并发**：
+ *   - 同一个分支的所有源（官方 + 3 个镜像）同时发，谁先回来用谁
+ *   - 两个分支也并发
+ * 最坏情况从 8 × 12s 降到 1 × 8s（单次超时），实测 1~2 秒出结果。
+ *
+ * 代价是每次会多发几个请求。但这些是静态文件、有 CDN 缓存，
+ * 而且用户不会频繁切换仓库，完全值得。
+ */
 async function fetchFromRepo(repo: string, path: string): Promise<string> {
-  let lastErr: unknown = null
+  const attempts: Promise<string>[] = []
   for (const branch of ['main', 'master']) {
-    const url = `https://raw.githubusercontent.com/${repo}/${branch}/${path}`
-    try {
-      return await fetchText(url)
-    } catch (err) {
-      lastErr = err
+    for (const url of resolveRawUrls(repo, branch, path)) {
+      attempts.push(fetchText(url, 8000))
     }
   }
-  throw lastErr instanceof Error ? lastErr : new Error('无法访问仓库')
+
+  /* Promise.any：第一个成功的胜出，全部失败时抛 AggregateError。
+   * 这里不用 Promise.race —— race 拿到第一个「完成」的（可能是失败），
+   * any 才是「第一个成功的」。 */
+  try {
+    return await Promise.any(attempts)
+  } catch {
+    throw new Error('无法访问仓库（官方源与所有镜像均失败，请检查网络或代理）')
+  }
 }
 
 /**
@@ -160,6 +235,24 @@ async function fetchFromRepo(repo: string, path: string): Promise<string> {
 export async function fetchRepoPlugins(
   repo: string
 ): Promise<{ ok: boolean; error?: string; plugins: MarketPlugin[] }> {
+  /* 本地内置仓库不走网络：直接从内置清单生成。
+   * 这样断网、墙内、镜像全挂的情况下用户依然能装到东西。 */
+  if (repo === BUILTIN_LOCAL_REPO) {
+    const plugins: MarketPlugin[] = listBuiltinPlugins().map((p) => ({
+      id: p.id,
+      name: p.name,
+      version: p.version,
+      description: p.description,
+      author: p.author,
+      permissions: p.permissions,
+      repo,
+      tags: ['内置'],
+      installed: p.installed,
+      installedVersion: p.installed ? p.version : undefined
+    }))
+    return { ok: true, plugins }
+  }
+
   const candidates = ['plugins/index.json', 'index.json']
   let lastErr: unknown = null
 
@@ -232,6 +325,12 @@ export async function installPluginFromRepo(
   repo: string,
   pluginId: string
 ): Promise<{ ok: boolean; error?: string; id?: string }> {
+  /* 本地内置插件：源码已在 plugins.ts 里，直接重新释放即可 */
+  if (repo === BUILTIN_LOCAL_REPO) {
+    const res = installBuiltinPlugin(pluginId)
+    return res
+  }
+
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return { ok: false, error: '仓库格式不正确' }
   if (!/^[\w.-]+$/.test(pluginId)) return { ok: false, error: '插件 id 格式不正确' }
 

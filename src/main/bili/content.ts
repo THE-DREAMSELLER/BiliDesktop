@@ -11,6 +11,7 @@ import type {
   Paged,
   PlayInfo,
   RecommendItem,
+  SearchLive,
   SearchUser,
   SearchVideo,
   VideoCard,
@@ -440,6 +441,71 @@ export async function searchVideos(params: {
   return {
     list,
     page: { pageNum: page, pageSize: 30, total: data.numResults ?? 0 },
+    hasMore: page < (data.numPages ?? 1)
+  }
+}
+
+/**
+ * 搜索直播间。
+ *
+ * 和视频/用户搜索走同一个端点，只是 `search_type=live_room`。
+ * 实测返回 20 条/页，字段和直播推荐列表不同（用 roomid / uface /
+ * user_cover），所以单独映射成 SearchLive。
+ */
+export async function searchLives(params: {
+  keyword: string
+  page?: number
+}): Promise<Paged<SearchLive>> {
+  const data = await request<{
+    numResults: number
+    numPages: number
+    result?: {
+      roomid: number
+      short_id?: number
+      uid: number
+      uname: string
+      uface: string
+      title: string
+      cover?: string
+      user_cover?: string
+      cate_name?: string
+      online?: number
+      attentions?: number
+      live_status?: number
+    }[]
+  }>(
+    '/x/web-interface/wbi/search/type',
+    {
+      search_type: 'live_room',
+      keyword: params.keyword,
+      page: params.page ?? 1,
+      page_size: 20
+    },
+    { wbi: true }
+  )
+
+  const page = params.page ?? 1
+  const list: SearchLive[] = (data.result ?? [])
+    .filter((r) => r.roomid > 0)
+    .map((r) => ({
+      roomId: r.roomid,
+      shortId: r.short_id ?? 0,
+      uid: r.uid,
+      uname: stripHtml(r.uname ?? ''),
+      face: normalizeCover(r.uface ?? ''),
+      title: stripHtml(r.title ?? ''),
+      // cover 是直播关键帧，user_cover 是主播设置的自定义封面，
+      // 优先用后者（更稳定，关键帧有时是黑屏）
+      cover: normalizeCover(r.user_cover || r.cover || ''),
+      cateName: stripHtml(r.cate_name ?? ''),
+      online: r.online ?? 0,
+      attentions: r.attentions ?? 0,
+      liveStatus: r.live_status ?? 0
+    }))
+
+  return {
+    list,
+    page: { pageNum: page, pageSize: 20, total: data.numResults ?? 0 },
     hasMore: page < (data.numPages ?? 1)
   }
 }
