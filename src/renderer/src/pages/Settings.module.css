@@ -115,18 +115,28 @@
 }
 
 .logoutBtn {
-  padding: 6px 16px;
+  padding: 7px 18px;
   border-radius: 999px;
-  border: 1px solid var(--border);
+  /* 显式背景：global.css 里 button 有 background:none 重置，
+   * 但这里再写一遍更稳妥，避免被其它规则覆盖后回退到浏览器默认灰底。 */
+  background: var(--bg-hover);
+  /* 边框用 1.5px：系统 DPI 150% 时 1px 会被算成 0.67 物理像素，
+   * 看起来几乎不可见，按钮会显得「没有边界」。 */
+  border: 1.5px solid var(--border);
   font-size: 12.5px;
-  color: var(--text-2);
+  /* 用 --text 而不是 --text-2：次要文字色在浅色下是 #61666d，
+   * 配上很淡的边框，整个按钮显得「没内容」，用户反馈就是这个观感。 */
+  color: var(--text);
+  cursor: pointer;
   transition: color var(--dur-fast) var(--ease-standard),
-    border-color var(--dur-fast) var(--ease-standard);
+    border-color var(--dur-fast) var(--ease-standard),
+    background-color var(--dur-fast) var(--ease-standard);
 }
 
 .logoutBtn:hover {
   border-color: #e74c3c;
   color: #e74c3c;
+  background: rgba(231, 76, 60, 0.08);
 }
 
 .dangerBtn {
@@ -170,9 +180,12 @@
 .chip {
   padding: 6px 16px;
   border-radius: 999px;
-  border: 1px solid var(--border);
+  /* 同 .logoutBtn：显式背景 + 1.5px 边框，避免 150% DPI 下边框细到看不见 */
+  background: var(--bg-hover);
+  border: 1.5px solid var(--border);
   font-size: 12.5px;
-  color: var(--text-2);
+  color: var(--text);
+  cursor: pointer;
   transition: color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
 }
 

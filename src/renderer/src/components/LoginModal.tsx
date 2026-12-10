@@ -116,7 +116,7 @@ export function LoginModal({ onClose }: { onClose: () => void }): JSX.Element {
     }
   }
 
-  /** 拉取一组新的极验参数（gt/challenge） */
+  /** 拉取一组新的极验参数（仅在 challenge 过期需要重试时调用） */
   const refreshCaptcha = useCallback(async (): Promise<void> => {
     try {
       const res = unwrap(await window.bili.login.captcha())
@@ -127,11 +127,16 @@ export function LoginModal({ onClose }: { onClose: () => void }): JSX.Element {
     }
   }, [toast])
 
-  /** 切换到短信登录时，获取极验参数 */
+  /* 切走 tab 时清掉验证状态。
+   *
+   * 注意这里**不再**在切到短信 tab 时预取 challenge —— 见 handleSendSms 的说明，
+   * 提前取会因过期导致点验证无反应。challenge 改为点击「获取验证码」时才取。 */
   useEffect(() => {
-    if (tab !== 'sms' || smsCaptcha) return
-    void refreshCaptcha()
-  }, [tab, smsCaptcha, refreshCaptcha])
+    if (tab !== 'sms') {
+      setSmsCaptcha(null)
+      setSmsGeetest(null)
+    }
+  }, [tab])
 
   /** 倒计时 */
   useEffect(() => {
@@ -140,26 +145,58 @@ export function LoginModal({ onClose }: { onClose: () => void }): JSX.Element {
     return () => clearTimeout(t)
   }, [smsCountdown])
 
-  /** 发送短信验证码（需先通过极验） */
+  /**
+   * 点「获取验证码」。
+   *
+   * 流程对齐 B 站官网：点击后**当场**取一组极验参数并弹出验证，
+   * 用户验证通过后自动发短信（见 sendSmsWith）。
+   *
+   * 为什么不提前取：极验 challenge 一次性且只有约 1 分钟有效期。
+   * 如果切到短信 tab 就取，用户填完手机号再点验证，challenge 早已过期，
+   * 极验内部抛 `old challenge` —— 界面上就是「点了没反应」。
+   * 改成点击时才取，拿到的永远是最新 challenge。
+   */
   const handleSendSms = async (): Promise<void> => {
-    if (!smsTel || !smsCaptcha || !smsGeetest) {
-      toast('请先完成人机验证', 'error')
+    if (!smsTel) {
+      toast('请先填写手机号', 'error')
       return
     }
+    if (smsCountdown > 0) return
     setSmsSendBusy(true)
     try {
-      unwrap(await window.bili.login.smsSend({
-        cid: smsCid,
-        tel: smsTel,
-        token: smsCaptcha.token,
-        challenge: smsCaptcha.challenge,
-        validate: smsGeetest.validate,
-        seccode: smsGeetest.seccode
-      }))
+      const res = unwrap(await window.bili.login.captcha())
+      setSmsCaptcha({ token: res.token, gt: res.gt, challenge: res.challenge })
+      setSmsGeetest(null)
+    } catch (err) {
+      toast((err as Error).message, 'error')
+    } finally {
+      setSmsSendBusy(false)
+    }
+  }
+
+  /** 极验通过后真正发送短信 */
+  const sendSmsWith = async (verified: { validate: string; seccode: string }): Promise<void> => {
+    if (!smsTel || !smsCaptcha) return
+    setSmsSendBusy(true)
+    try {
+      unwrap(
+        await window.bili.login.smsSend({
+          cid: smsCid,
+          tel: smsTel,
+          token: smsCaptcha.token,
+          challenge: smsCaptcha.challenge,
+          validate: verified.validate,
+          seccode: verified.seccode
+        })
+      )
       toast('验证码已发送，请查收短信', 'success')
       setSmsCountdown(60)
     } catch (err) {
       toast((err as Error).message, 'error')
+      /* 发送失败（多半是 challenge 过期）→ 收起面板，让用户重新点一次，
+       * 下次点击会拿到新的 challenge。 */
+      setSmsCaptcha(null)
+      setSmsGeetest(null)
     } finally {
       setSmsSendBusy(false)
     }
@@ -299,23 +336,42 @@ export function LoginModal({ onClose }: { onClose: () => void }): JSX.Element {
               <button
                 className={styles.smsSendBtn}
                 onClick={() => void handleSendSms()}
-                disabled={smsSendBusy || smsCountdown > 0 || !smsTel}
+                disabled={smsSendBusy || smsCountdown > 0 || !smsTel || smsGeetest !== null}
               >
                 {smsSendBusy ? '发送中…' : smsCountdown > 0 ? `${smsCountdown}s` : '获取验证码'}
               </button>
             </div>
 
-            {/* 极验人机验证 */}
-            {smsCaptcha && !smsGeetest && (
+            {/* 极验人机验证。
+              *
+              * 流程和 B 站官网一致：点「获取验证码」→ 这里弹出验证 →
+              * 验证通过后**自动**发短信，用户不需要再点一次。
+              *
+              * 之前的实现是「先验证、验证完才能点获取验证码」，流程是反的：
+              *   1. 用户切到短信 tab 就立刻拿 challenge，等他填完手机号
+              *      challenge 早过期了（极验 challenge 只有约 1 分钟有效期）
+              *   2. 所以点验证必然失败，表现就是「点了没反应」
+              *   3. 而且用户看到「请先完成人机验证」时根本不知道该干嘛
+              *
+              * 现在 challenge 在**点击获取验证码的瞬间**才去取，
+              * 拿到的必然是最新的，不会再有过期问题。 */}
+            {smsCaptcha && smsGeetest === null && (
               <Geetest
                 key={smsCaptcha.challenge}
                 gt={smsCaptcha.gt}
                 challenge={smsCaptcha.challenge}
                 onSuccess={(r) => {
                   setSmsGeetest(r)
-                  toast('验证通过', 'success')
+                  /* 验证通过后直接发短信 —— 官方就是一步完成，
+                   * 不该让用户再点一次「获取验证码」。 */
+                  void sendSmsWith(r)
                 }}
-                onError={(msg) => toast(msg, 'error')}
+                onError={(msg) => {
+                  /* 用户关掉/失败验证：收起面板，回到「点获取验证码」状态，
+                   * 让他能重新发起一次（同时会拿新的 challenge）。 */
+                  setSmsCaptcha(null)
+                  if (msg && !/关闭/.test(msg)) toast(msg, 'error')
+                }}
                 onNeedRefresh={() => void refreshCaptcha()}
               />
             )}
