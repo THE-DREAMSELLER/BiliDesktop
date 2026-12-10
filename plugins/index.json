@@ -1,0 +1,70 @@
+[
+  {
+    "id": "auto-parachute",
+    "name": "自动跳伞",
+    "version": "1.0.1",
+    "description": "自动识别弹幕里的「空降 1:30」这类时间提示，在播放到该弹幕时显示跳转按钮，可设为自动跳过片头。",
+    "author": "BiliDesktop",
+    "dir": "plugins/auto-parachute",
+    "permissions": [
+      "video",
+      "danmaku",
+      "player",
+      "storage",
+      "toast"
+    ],
+    "tags": [
+      "官方"
+    ]
+  },
+  {
+    "id": "playback-speed-memory",
+    "name": "倍速记忆",
+    "version": "1.0.0",
+    "description": "记住你为每个视频设置的播放速度，下次打开同一视频时自动恢复。也可以设为「全局倍速」——所有视频都用同一个速度。",
+    "author": "BiliDesktop",
+    "dir": "plugins/playback-speed-memory",
+    "permissions": [
+      "video",
+      "player",
+      "storage",
+      "toast"
+    ],
+    "tags": [
+      "官方"
+    ]
+  },
+  {
+    "id": "auto-quality",
+    "name": "画质助手",
+    "version": "1.0.0",
+    "description": "记住你常用的画质，并检测播放是否卡顿。开启「省流模式」后会优先选择较低画质，适合流量有限或网络不稳的场景。",
+    "author": "BiliDesktop",
+    "dir": "plugins/auto-quality",
+    "permissions": [
+      "video",
+      "player",
+      "storage",
+      "toast"
+    ],
+    "tags": [
+      "官方"
+    ]
+  },
+  {
+    "id": "watch-timer",
+    "name": "观看时长统计",
+    "version": "1.0.0",
+    "description": "统计你每天在 B 站上花的时间，按天累计并可查看最近 7 天。数据只存在本地，不上传。",
+    "author": "BiliDesktop",
+    "dir": "plugins/watch-timer",
+    "permissions": [
+      "video",
+      "storage",
+      "toast"
+    ],
+    "tags": [
+      "官方"
+    ]
+  }
+]

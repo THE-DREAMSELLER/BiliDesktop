@@ -1,0 +1,50 @@
+{
+  "id": "playback-speed-memory",
+  "name": "倍速记忆",
+  "version": "1.0.0",
+  "description": "记住你为每个视频设置的播放速度，下次打开同一视频时自动恢复。也可以设为「全局倍速」——所有视频都用同一个速度。",
+  "author": "BiliDesktop",
+  "main": "index.js",
+  "minAppVersion": "1.6.0",
+  "permissions": [
+    "video",
+    "player",
+    "storage",
+    "toast"
+  ],
+  "settings": [
+    {
+      "key": "mode",
+      "label": "记忆方式",
+      "type": "select",
+      "default": "per-video",
+      "options": [
+        {
+          "label": "每个视频单独记忆",
+          "value": "per-video"
+        },
+        {
+          "label": "所有视频统一倍速",
+          "value": "global"
+        }
+      ],
+      "description": "「统一倍速」适合习惯固定用 1.5 倍速看视频的人"
+    },
+    {
+      "key": "globalRate",
+      "label": "统一倍速值",
+      "type": "number",
+      "default": 1.5,
+      "min": 0.5,
+      "max": 3,
+      "step": 0.25,
+      "description": "仅在「所有视频统一倍速」模式下生效"
+    },
+    {
+      "key": "showToast",
+      "label": "恢复时提示",
+      "type": "boolean",
+      "default": true
+    }
+  ]
+}

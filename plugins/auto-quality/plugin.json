@@ -1,0 +1,31 @@
+{
+  "id": "auto-quality",
+  "name": "画质助手",
+  "version": "1.0.0",
+  "description": "记住你常用的画质，并检测播放是否卡顿。开启「省流模式」后会优先选择较低画质，适合流量有限或网络不稳的场景。",
+  "author": "BiliDesktop",
+  "main": "index.js",
+  "minAppVersion": "1.6.0",
+  "permissions": [
+    "video",
+    "player",
+    "storage",
+    "toast"
+  ],
+  "settings": [
+    {
+      "key": "lowData",
+      "label": "省流模式",
+      "type": "boolean",
+      "default": false,
+      "description": "优先使用较低画质，减少流量消耗"
+    },
+    {
+      "key": "notifyLag",
+      "label": "卡顿提示",
+      "type": "boolean",
+      "default": true,
+      "description": "检测到播放卡顿时提示可以降低画质"
+    }
+  ]
+}

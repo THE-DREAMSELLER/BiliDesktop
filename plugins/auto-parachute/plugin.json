@@ -1,0 +1,41 @@
+{
+  "id": "auto-parachute",
+  "name": "自动跳伞",
+  "version": "1.0.1",
+  "description": "自动识别弹幕里的「空降 1:30」这类时间提示，在播放到该弹幕时显示跳转按钮，可设为自动跳过片头。",
+  "author": "BiliDesktop",
+  "main": "index.js",
+  "minAppVersion": "1.5.0",
+  "permissions": [
+    "video",
+    "danmaku",
+    "player",
+    "storage",
+    "toast"
+  ],
+  "settings": [
+    {
+      "key": "autoJump",
+      "label": "自动跳转",
+      "type": "boolean",
+      "default": false,
+      "description": "开启后播放到空降点时自动跳转，不显示按钮"
+    },
+    {
+      "key": "minConfidence",
+      "label": "最低置信度",
+      "type": "number",
+      "default": 0.6,
+      "min": 0.3,
+      "max": 1,
+      "step": 0.05,
+      "description": "数值越高越保守，只有明确的「空降1:30」才会被采纳"
+    },
+    {
+      "key": "showToast",
+      "label": "跳转后提示",
+      "type": "boolean",
+      "default": true
+    }
+  ]
+}

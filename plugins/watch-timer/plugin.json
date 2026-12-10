@@ -1,0 +1,26 @@
+{
+  "id": "watch-timer",
+  "name": "观看时长统计",
+  "version": "1.0.0",
+  "description": "统计你每天在 B 站上花的时间，按天累计并可查看最近 7 天。数据只存在本地，不上传。",
+  "author": "BiliDesktop",
+  "main": "index.js",
+  "minAppVersion": "1.6.0",
+  "permissions": [
+    "video",
+    "storage",
+    "toast"
+  ],
+  "settings": [
+    {
+      "key": "notifyEvery",
+      "label": "提醒间隔（分钟）",
+      "type": "number",
+      "default": 60,
+      "min": 0,
+      "max": 240,
+      "step": 15,
+      "description": "每看满这么久提示一次，设为 0 关闭提醒"
+    }
+  ]
+}
