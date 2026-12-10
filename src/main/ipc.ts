@@ -23,6 +23,7 @@ import {
   removeRepo
 } from './pluginMarket'
 import { fetchEmotes } from './bili/emotes'
+import { openBiliLoginWindow } from './loginWindow'
 import { fetchLiveSubtitle } from './bili/liveSubtitle'
 import { getOrCreateDanmuClient, closeDanmuClient, closeAllDanmuClients } from './bili/liveDanmu'
 import { BiliApiError, getCookieHeader } from './bili/http'
@@ -97,6 +98,16 @@ export function registerIpcHandlers(getWindow: WindowGetter): void {
 
   ipcMain.handle(IPC.LOGIN_NAV_GET, () => safe(() => user.fetchUserInfo()))
 
+  /* 打开 B 站官方登录窗口。极验在我们自己的渲染进程里跑不起来
+   * （详见 src/main/loginWindow.ts 顶部注释），改成让 B 站官方页面去跑。 */
+  ipcMain.handle(IPC.LOGIN_WEB_WINDOW, async () => {
+    const ok = await openBiliLoginWindow(getWindow())
+    if (!ok) return { ok: false, error: '登录未完成' }
+    const info = await user.fetchUserInfo()
+    if (!info) return { ok: false, error: '登录成功但获取用户信息失败' }
+    getWindow()?.webContents.send(IPC.LOGIN_EVENT, 'confirmed')
+    return { ok: true, data: info }
+  })
   ipcMain.handle(IPC.LOGIN_CAPTCHA, () => safe(() => user.fetchCaptcha()))
   ipcMain.handle(IPC.LOGIN_SMS_SEND, (_e, p: { cid: string; tel: string; token: string; challenge: string; validate: string; seccode: string }) =>
     safe(() => user.sendSmsCode(p))

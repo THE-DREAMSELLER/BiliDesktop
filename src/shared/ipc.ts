@@ -11,6 +11,8 @@ export const IPC = {
   LOGIN_CAPTCHA: 'login:captcha',
   LOGIN_SMS_SEND: 'login:sms-send',
   LOGIN_SMS_LOGIN: 'login:sms-login',
+  /** 打开 B 站官方登录窗口（绕开极验兼容问题） */
+  LOGIN_WEB_WINDOW: 'login:web-window',
   LOGIN_EVENT: 'login:event',
 
   // ---- 内容 ----

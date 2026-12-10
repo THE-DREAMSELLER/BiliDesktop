@@ -556,7 +556,7 @@ export function SettingsPage(): JSX.Element {
         <div className={styles.cardHead}>
           <h2 className={styles.cardTitle}>屏蔽管理</h2>
           {totalRules > 0 && (
-            <button className={styles.dangerBtn} onClick={clearAll}>
+            <button className={styles.clearAllBtn} onClick={clearAll}>
               清空全部（{totalRules}）
             </button>
           )}

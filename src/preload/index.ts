@@ -67,6 +67,8 @@ const api = {
       invoke<void>(IPC.LOGIN_SMS_SEND, params),
     smsLogin: (params: { cid: string; tel: string; code: string; token: string; challenge: string; validate: string; seccode: string }) =>
       invoke<UserInfo>(IPC.LOGIN_SMS_LOGIN, params),
+    /** 打开 B 站官方登录窗口（推荐：绕开极验兼容问题） */
+    openWebLogin: () => invoke<UserInfo>(IPC.LOGIN_WEB_WINDOW),
     onEvent: (cb: (event: 'confirmed' | 'logout') => void): (() => void) => {
       const handler = (_e: Electron.IpcRendererEvent, ev: 'confirmed' | 'logout'): void => cb(ev)
       ipcRenderer.on(IPC.LOGIN_EVENT, handler)

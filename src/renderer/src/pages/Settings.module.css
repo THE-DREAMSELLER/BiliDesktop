@@ -345,17 +345,26 @@
   background: var(--pink-hover);
 }
 
-.dangerBtn {
+/* 「清空全部」这类轻量危险操作：浅色描边 + 红字，不抢视觉焦点。
+ *
+ * 注意：这里**不能**叫 .dangerBtn —— 上面 L142 附近已经有一个
+ * .dangerBtn（退出登录的确认按钮，红底白字）。CSS 里同名类后定义者覆盖
+ * 先定义者，结果就是「红底 + 红字」，按钮变成一整块看不清的红色。
+ * 用户反馈的「这么大一个红色色块」就是这个原因。 */
+.clearAllBtn {
   padding: 5px 14px;
   border-radius: 999px;
-  border: 1px solid rgba(231, 76, 60, 0.4);
+  border: 1.5px solid rgba(231, 76, 60, 0.45);
+  background: transparent;
   color: #e74c3c;
   font-size: 12px;
+  cursor: pointer;
   transition: color var(--dur-fast) var(--ease-standard), background-color var(--dur-fast) var(--ease-standard), border-color var(--dur-fast) var(--ease-standard);
 }
 
-.dangerBtn:hover {
+.clearAllBtn:hover {
   background: rgba(231, 76, 60, 0.1);
+  border-color: #e74c3c;
 }
 
 .videoList {
