@@ -7,6 +7,37 @@
 
 ---
 
+## [1.6.7] - 2026-12-10
+
+### 修复
+
+- **短信登录的「加载验证码脚本失败」**
+  - 现象：切到「短信登录」后，人机验证区域直接报红字
+    「加载验证码脚本失败」，永远无法获取验证码
+  - 根因有三个，叠在一起：
+    1. **CSP 拦截**：`index.html` 里 `script-src 'self' blob:` 不允许
+       加载外部脚本。极验 SDK 是运行时动态插入 `<script>` 从
+       `static.geetest.com` 加载的，被浏览器直接拦掉
+       （控制台：`Refused to load the script ... blocked=csp type=Script`）
+    2. **`product` 模式用错**：原来是 `product: 'bind'`，这个模式只在
+       `document.body` 上建一个 `position: fixed; display: none` 的空面板，
+       等绑定按钮点击才弹，所以 `appendTo` 完全无效、容器永远是空的。
+       改成 `product: 'custom'`（内嵌模式）后验证面板才真正渲染进容器
+    3. **`file://` 协议拼错 API 地址**：gt.js 内部用
+       `window.location.protocol` 拼请求地址，打包后页面是 `file://`，
+       于是请求变成 `file://api.geetest.com/gettype.php`
+       → `ERR_FILE_NOT_FOUND`。**这个 bug 只在安装版出现，dev 下测不出来**
+       （dev 是 http://localhost，拼出来正好是 http://api.geetest.com）
+  - 修复：
+    - CSP 精确放开极验的四个域名（`static.` / `api.` / `monitor.`
+      `geetest.com` + `dn-staticdown.qbox.me`），同时允许 http 和 https
+    - `product` 改为 `custom`
+    - 显式传 `protocol: 'https://'`，让 dev 和打包后都走 https
+  - 实测（开发版 + 安装版都验证）：`initGeetest` 可用、
+    容器渲染 3826 字符、6 个可见验证元素（336×44 的「请完成验证」按钮）
+
+---
+
 ## [1.6.6] - 2026-12-10
 
 ### 修复

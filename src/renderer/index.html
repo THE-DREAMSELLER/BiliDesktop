@@ -9,12 +9,24 @@
           插件代码是用户本地文件，需要能执行。这里用 Blob URL + 动态 import()
           的方式加载，比直接开 'unsafe-eval' 更收敛 —— 不允许字符串当脚本求值，
           只允许从同源 Blob 加载模块。
+        - script-src / style-src / font-src 额外放开极验（geetest）相关域名
+          短信登录需要极验人机验证。它的 SDK 是运行时从官方 CDN 动态插入
+          <script> 加载的，而且不止一个域名：
+            static.geetest.com   —— SDK 主体（gt.js / fullpage.js）
+            api.geetest.com      —— gettype.php 之类 JSONP 探测
+            monitor.geetest.com  —— 错误上报
+            dn-staticdown.qbox.me —— 静态资源备用 CDN
+          全被 CSP 拦掉时表现为「加载验证码脚本失败」。
+          这里只放开 geetest 的域名和它实际用到的那个七牛备用 CDN，
+          不用宽泛的 https: 通配。
+          注意要同时允许 http 和 https —— 我们的页面不是 https 源，
+          极验会按页面协议回退到 http 加载。
         - img-src / media-src 放开 http + https，因为 B 站 CDN 部分资源是 http
         - connect-src 放开 ws:，直播弹幕虽然是主进程连的，但留作兜底
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; media-src 'self' blob: https: http:; connect-src 'self' https: http: ws: wss:; font-src 'self' data:;"
+      content="default-src 'self'; script-src 'self' blob: https://*.geetest.com http://*.geetest.com http://dn-staticdown.qbox.me https://dn-staticdown.qbox.me; worker-src 'self' blob:; style-src 'self' 'unsafe-inline' https://*.geetest.com http://*.geetest.com; img-src 'self' data: blob: https: http:; media-src 'self' blob: https: http:; connect-src 'self' https: http: ws: wss:; font-src 'self' data: https://*.geetest.com http://*.geetest.com; frame-src 'self' https://*.geetest.com http://*.geetest.com;"
     />
     <title>BiliDesktop · 哔哩哔哩桌面客户端</title>
   </head>
