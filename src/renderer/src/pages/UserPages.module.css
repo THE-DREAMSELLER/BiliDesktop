@@ -1,3 +1,18 @@
+
+/* ========== 本模块用到的关键帧 ==========
+ * 必须定义在模块文件内：CSS Modules 会把 animation-name 也哈希，
+ * global.css 里的 @keyframes 名字匹配不上，动画不会执行。
+ * 详见 styles/global.css 顶部说明。
+ */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .page {
   animation: fadeIn var(--dur-base) var(--ease-out);
 }

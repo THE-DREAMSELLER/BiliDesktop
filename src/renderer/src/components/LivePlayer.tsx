@@ -22,6 +22,8 @@ export interface LivePlayerHandle {
   pushDanmaku: (text: string, color?: string, sizeScale?: number) => void
   /** 清空画面上的弹幕 */
   clearDanmaku: () => void
+  /** 设置官方表情映射表（弹幕文本标记 → 图片 URL） */
+  setEmotes: (map: Record<string, string> | null) => void
 }
 
 interface Props {
@@ -121,7 +123,8 @@ export function LivePlayer({
       pushDanmaku: (text, color, sizeScale) => {
         engineRef.current?.pushLive(text, color ?? '#ffffff', { sizeScale })
       },
-      clearDanmaku: () => engineRef.current?.clear()
+      clearDanmaku: () => engineRef.current?.clear(),
+      setEmotes: (map) => engineRef.current?.setEmotes(map)
     })
   }, [onReady])
 

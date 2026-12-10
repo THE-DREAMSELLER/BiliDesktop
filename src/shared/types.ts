@@ -371,7 +371,23 @@ export interface LiveDanmuMsg {
   guardLevel?: number
   /** 时间戳 */
   ts: number
+  /**
+   * 全区广播（NOTICE_MSG）的子类型。
+   * 这类消息是 B 站全站级别的公告，不是本房间的普通弹幕，需要区分展示：
+   *  - gift    送礼广播（「投喂 1 个浪漫城堡」）
+   *  - guard   上舰广播
+   *  - activity 活动/运营公告
+   *  - other   其它
+   */
+  noticeKind?: 'gift' | 'guard' | 'activity' | 'other'
+  /** 广播来源房间号（「点击前往TA的房间」要跳的房间） */
+  noticeRoomId?: number
+  /** 广播来源主播昵称 */
+  noticeAnchor?: string
 }
+
+/** 表情映射表：弹幕文本标记（如「[狗头]」）→ 官方表情图片 URL */
+export type EmoteMap = Record<string, string>
 
 /** 直播间统计信息 */
 export interface LiveRoomStats {

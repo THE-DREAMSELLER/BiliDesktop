@@ -2431,8 +2431,17 @@ export function Player({
         </div>
       )}
 
-      {/* 中央播放按钮 */}
-      {!playing && (
+      {/* 中央播放按钮
+       *
+       * 必须排除「缓冲中」的状态。
+       *
+       * 踩过的坑：条件只有 !playing，而视频卡顿等待数据时 playing 恰好
+       * 是 false（还没真正开始播/缓冲暂停），于是大播放按钮和缓冲转圈
+       * 同时显示，两个图标叠在画面中央，看起来像 UI 坏了。
+       *
+       * 缓冲时应该只显示转圈 —— 用户这时候点播放也没意义，
+       * 而且转圈本身已经表达了「正在加载」。 */}
+      {!playing && !waitingData && !mediaError && (
         <button className={styles.centerPlay} onClick={togglePlay}>
           <svg width="34" height="34" viewBox="0 0 24 24" fill="#fff">
             <path d="M8 5v14l11-7-11-7z" />

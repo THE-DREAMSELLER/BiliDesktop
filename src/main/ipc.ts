@@ -10,6 +10,7 @@ import * as extras from './bili/extras'
 import * as user from './bili/user'
 import * as message from './bili/message'
 import * as live from './bili/live'
+import { fetchEmotes } from './bili/emotes'
 import { getOrCreateDanmuClient, closeDanmuClient, closeAllDanmuClients } from './bili/liveDanmu'
 import { BiliApiError, getCookieHeader } from './bili/http'
 import { cancelDownload, startDownload, refreshTaskFiles, removeTask, clearFinishedTasks } from './download'
@@ -400,6 +401,10 @@ export function registerIpcHandlers(getWindow: WindowGetter): void {
       closeDanmuClient(roomId)
       return true
     })
+  )
+
+  ipcMain.handle(IPC.LIVE_EMOTES, (_e, roomId?: number) =>
+    safe(() => fetchEmotes(roomId ?? 0))
   )
 
   ipcMain.handle(IPC.PLUGIN_LIST, () => safe(async () => scanPlugins()))

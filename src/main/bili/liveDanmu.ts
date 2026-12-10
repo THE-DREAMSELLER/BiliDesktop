@@ -233,11 +233,48 @@ function toMessage(cmd: string, j: Record<string, unknown>): LiveDanmuMsg | null
     }
 
     case 'NOTICE_MSG': {
-      // 全区广播，通常是「xx 在直播间 yy 投喂了礼物」这类
+      /* 全区广播（B 站叫「小电视」公告）。
+       *
+       * 这不是本房间的弹幕，而是全站级别的播报：某个主播收到了大额礼物 /
+       * 有人上了舰，B 站就把这条广播推给**所有**直播间。典型文案：
+       *   「投喂1个浪漫城堡，点击前往TA的房间吧！」
+       * 原样塞进弹幕流会让人误以为是本房间观众发的，很困惑。
+       *
+       * 关键字段：
+       *   msg_common  通用文案（可能含 HTML 标签）
+       *   msg_self    主播本人视角的文案
+       *   msg_type    8=礼物播报，其它值多为活动/运营
+       *   business_id 业务线标识
+       *   roomid      来源房间号（点击跳转用）
+       *   uname       来源主播昵称
+       *   real_roomid 真实房间号（部分场景 roomid 是短号）
+       */
       const d = j as Record<string, unknown>
-      const text = String(d.msg_common ?? d.msg_self ?? '')
+      const text = String(d.msg_common ?? d.msg_self ?? '').replace(/<[^>]+>/g, '').trim()
       if (!text) return null
-      return { type: 'notice', uname: '', text: text.replace(/<[^>]+>/g, ''), ts }
+
+      const msgType = Number(d.msg_type ?? 0)
+      const businessId = Number(d.business_id ?? 0)
+      const rawRoomId = Number(d.real_roomid ?? d.roomid ?? 0)
+
+      /* 归类。
+       *  - 礼物播报：msg_type=8，或文案里出现「投喂/赠送/礼物」
+       *  - 上舰播报：文案里出现「舰长/提督/总督/大航海」
+       *  - 其余当活动公告 */
+      let noticeKind: 'gift' | 'guard' | 'activity' | 'other' = 'other'
+      if (/舰长|提督|总督|大航海/.test(text)) noticeKind = 'guard'
+      else if (msgType === 8 || /投喂|赠送|礼物|小电视|打赏/.test(text)) noticeKind = 'gift'
+      else if (businessId > 0) noticeKind = 'activity'
+
+      return {
+        type: 'notice',
+        uname: '',
+        text,
+        noticeKind,
+        noticeRoomId: rawRoomId > 0 ? rawRoomId : undefined,
+        noticeAnchor: d.uname ? String(d.uname) : undefined,
+        ts
+      }
     }
 
     case 'WATCHED_CHANGE': {

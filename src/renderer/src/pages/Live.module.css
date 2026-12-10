@@ -636,10 +636,70 @@
 
 /* 系统提示 */
 .noticeItem {
-  padding: 3px 0;
+  padding: 5px 8px;
   font-size: 12px;
-  color: var(--text-3);
-  font-style: italic;
+  color: var(--text-2);
+  font-style: normal;
+  border-radius: var(--radius-sm, 6px);
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  line-height: 1.5;
+}
+
+/* 全区广播（NOTICE_MSG）：这不是本房间的弹幕，而是 B 站全站级别的播报。
+   视觉上要明显区别于普通弹幕，否则用户会误以为是本房间观众发的。 */
+
+/* 送礼广播（「投喂1个浪漫城堡」）—— 用金色调，和礼物的贵重感一致 */
+.notice_gift {
+  background: linear-gradient(90deg, rgba(255, 186, 66, 0.14), transparent);
+  border-left: 2px solid #ffba42;
+  color: #ffcf7a;
+}
+
+/* 上舰广播 —— 用紫色调，和大航海体系一致 */
+.notice_guard {
+  background: linear-gradient(90deg, rgba(160, 120, 255, 0.14), transparent);
+  border-left: 2px solid #a078ff;
+  color: #c4a8ff;
+}
+
+/* 活动/运营公告 —— 用粉色（软件主题色） */
+.notice_activity {
+  background: linear-gradient(90deg, rgba(252, 139, 171, 0.14), transparent);
+  border-left: 2px solid var(--pink);
+  color: var(--pink);
+}
+
+.noticeIcon {
+  flex-shrink: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.noticeText {
+  flex: 1;
+  word-break: break-word;
+}
+
+/* 可点击的广播（带来源房间号）：鼠标变成手型并高亮，提示可跳转 */
+.noticeItem[role='button'] {
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.noticeItem[role='button']:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* 弹幕里的官方表情图 */
+.chatEmote {
+  display: inline-block;
+  width: 1.45em;
+  height: 1.45em;
+  vertical-align: -0.35em;
+  margin: 0 1px;
+  object-fit: contain;
 }
 
 .danmakuInput {

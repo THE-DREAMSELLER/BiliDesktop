@@ -1,9 +1,30 @@
+/* ========== 本模块用到的关键帧 ==========
+ * 必须定义在模块文件内：CSS Modules 会把 animation-name 也哈希，
+ * global.css 里的 @keyframes 名字匹配不上，动画不会执行。
+ * 详见 styles/global.css 顶部说明。
+ */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/*
+ * 播放列表页布局：播放器在左、播单在右。
+ *
+ * 关键约束：两栏顶部对齐，播放器宽度自适应，播单固定宽度。
+ * 播放器用 aspect-ratio 撑高，播单高度跟随播放器（不是写死），
+ * 这样无论窗口多宽，两块区域的视觉重心都在同一水平线上。
+ */
 .page {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  overflow-y: auto;
+  overflow: hidden;
   background: var(--bg);
 }
 
@@ -13,12 +34,68 @@
   padding: 80px 0;
 }
 
+/* ---------- 顶部标题栏 ---------- */
+.headBar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 24px;
+  flex-shrink: 0;
+}
+
+.backBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px 6px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--text-2);
+  transition: all 0.15s ease;
+}
+
+.backBtn:hover {
+  border-color: var(--pink);
+  color: var(--pink);
+}
+
+.headTitle {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.headCount {
+  font-size: 12.5px;
+  color: var(--text-3);
+}
+
+/* ---------- 主体两栏 ---------- */
+.main {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: 16px;
+  padding: 0 24px 20px;
+  align-items: flex-start;
+}
+
+.playerCol {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
 .playerWrap {
   position: relative;
-  display: flex;
-  justify-content: center;
+  width: 100%;
+  aspect-ratio: 16 / 9;
   background: #000;
-  flex-shrink: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+  overflow: hidden;
 }
 
 .mask {
@@ -34,8 +111,9 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 10px;
-  padding: 60px;
+  height: 100%;
   color: #ccc;
 }
 
@@ -46,12 +124,16 @@
   color: #fff;
 }
 
-.infoRow {
+/* ---------- 视频信息条 ---------- */
+.infoBar {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 16px;
-  padding: 16px 24px;
-  border-bottom: 1px solid var(--border);
+  padding: 14px 16px;
+  background: var(--bg-elevated);
+  border-radius: 0 0 var(--radius) var(--radius);
+  border: 1px solid var(--border);
+  border-top: none;
 }
 
 .titleArea {
@@ -60,52 +142,72 @@
 }
 
 .title {
-  font-size: 17px;
+  font-size: 15.5px;
   font-weight: 600;
-  line-height: 1.4;
-  margin-bottom: 8px;
+  line-height: 1.45;
+  color: var(--text);
+  margin-bottom: 7px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
 }
 
 .meta {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   font-size: 12.5px;
   color: var(--text-3);
 }
 
 .meta img {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   object-fit: cover;
 }
 
-.backBtn {
-  flex-shrink: 0;
-  padding: 7px 16px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  font-size: 13px;
+.metaName {
   color: var(--text-2);
 }
 
-.backBtn:hover {
+.metaDot {
+  opacity: 0.5;
+}
+
+/* 上一个 / 下一个 */
+.navBtns {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.navBtn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  transition: all 0.15s ease;
+}
+
+.navBtn:hover {
   border-color: var(--pink);
   color: var(--pink);
+  background: var(--pink-soft);
 }
 
-.body {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  padding: 16px 24px 32px;
-}
-
+/* ---------- 播单面板 ---------- */
 .listPanel {
-  width: 380px;
+  width: 340px;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
+  max-height: calc(100vh - 140px);
   border-radius: var(--radius);
   background: var(--bg-elevated);
   border: 1px solid var(--border);
@@ -113,29 +215,118 @@
 }
 
 .listHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 12px 14px;
   border-bottom: 1px solid var(--border);
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-2);
+  flex-shrink: 0;
 }
 
+.listHeadTitle {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.listHeadCount {
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--pink-soft);
+  color: var(--pink);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+/* 控制行：播放顺序 / 排序 */
+.ctrlRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  flex-shrink: 0;
+}
+
+.ctrlRow + .ctrlRow {
+  padding-top: 0;
+}
+
+.ctrlLabel {
+  flex-shrink: 0;
+  width: 28px;
+  font-size: 12px;
+  color: var(--text-3);
+}
+
+/* 分段按钮组 */
+.segGroup {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--bg-hover);
+}
+
+.segBtn {
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--text-3);
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.segBtn:hover {
+  color: var(--text);
+}
+
+.segBtnOn {
+  background: var(--bg-elevated);
+  color: var(--pink);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+}
+
+/* 排序下拉 */
+.sortSelect {
+  flex: 1;
+  min-width: 0;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg-hover);
+  color: var(--text-2);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.sortSelect:hover {
+  border-color: var(--pink);
+}
+
+.sortSelect:focus {
+  outline: none;
+  border-color: var(--pink);
+}
+
+/* 列表滚动区 */
 .listScroll {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding: 6px;
+  padding: 6px 6px 10px;
+  border-top: 1px solid var(--border);
 }
 
 .listItem {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   width: 100%;
-  padding: 8px 10px;
+  padding: 7px 8px;
   border-radius: 8px;
   text-align: left;
-  font-size: 12.5px;
-  color: var(--text-2);
+  transition: background 0.15s ease;
 }
 
 .listItem:hover {
@@ -144,26 +335,100 @@
 
 .listItemActive {
   background: var(--pink-soft);
+}
+
+.listItemActive .listTitle {
   color: var(--pink);
   font-weight: 600;
 }
 
+.listItemActive .listIndex {
+  color: var(--pink);
+}
+
 .listIndex {
   flex-shrink: 0;
-  width: 20px;
+  width: 16px;
   font-size: 11px;
   color: var(--text-3);
+  text-align: center;
+}
+
+/* 封面缩略图 + 时长角标 */
+.listCover {
+  position: relative;
+  flex-shrink: 0;
+  width: 76px;
+  aspect-ratio: 16 / 9;
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--bg-hover);
+}
+
+.listCover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.listDur {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.72);
+  color: #fff;
+  font-size: 10px;
+  line-height: 15px;
+}
+
+.listMeta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
 }
 
 .listTitle {
-  flex: 1;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.listOwner {
+  font-size: 11px;
+  color: var(--text-3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.listDur {
-  flex-shrink: 0;
-  font-size: 11px;
-  color: var(--text-3);
+/* ---------- 窄屏适配 ---------- */
+@media (max-width: 1100px) {
+  .listPanel {
+    width: 290px;
+  }
+}
+
+@media (max-width: 900px) {
+  .main {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .playerCol {
+    width: 100%;
+  }
+
+  .listPanel {
+    width: 100%;
+    max-height: 420px;
+  }
 }

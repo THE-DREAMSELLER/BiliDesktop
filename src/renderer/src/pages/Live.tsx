@@ -16,7 +16,15 @@ import { Spinner, GridSkeleton } from '../components/ui'
 import { LivePlayer } from '../components/LivePlayer'
 import type { LivePlayerHandle } from '../components/LivePlayer'
 import styles from './Live.module.css'
-import type { LiveArea, LiveRoom, LivePlayInfo, LiveDanmuMsg, LiveRoomStats } from '../../../shared/types'
+import type {
+  LiveArea,
+  LiveRoom,
+  LivePlayInfo,
+  LiveDanmuMsg,
+  LiveRoomStats,
+  EmoteMap
+} from '../../../shared/types'
+import { preloadEmotes, splitDanmaku } from '../lib/emote'
 
 const MAX_DANMAKU = 200
 
@@ -66,6 +74,8 @@ export function LivePage(): JSX.Element {
 
   /* ---------- 弹幕 ---------- */
   const [messages, setMessages] = useState<LiveDanmuMsg[]>([])
+  /** 官方表情映射表（弹幕文本标记 → 图片 URL） */
+  const [emotes, setEmotes] = useState<EmoteMap | null>(null)
   const [danmakuOn, setDanmakuOn] = useState(true)
   /* 精简模式默认开启。
    * 热门直播间里「xxx 进入了直播间」「xxx 为主播点赞了」这类事件量极大，
@@ -227,6 +237,21 @@ export function LivePage(): JSX.Element {
       } catch (err) {
         if (alive) setConnState('error')
         console.warn('弹幕连接失败', err)
+      }
+    })()
+
+    /* 拉取官方表情映射表，交给弹幕引擎做图文混排。
+     * 拿不到就保持 null，弹幕退回纯文本 —— 表情是增强，不该阻断播放。 */
+    void (async () => {
+      try {
+        const r = await window.bili.live.emotes(playingRoom)
+        if (!alive || !r.ok) return
+        setEmotes(r.data)
+        playerRef.current?.setEmotes(r.data)
+        // 预热表情图，避免前几条弹幕先显示成文字
+        preloadEmotes(Object.values(r.data))
+      } catch {
+        /* 忽略 */
       }
     })()
 
@@ -438,7 +463,23 @@ export function LivePage(): JSX.Element {
                         <span className={styles.enterText}> {m.text}</span>
                       </div>
                     )}
-                    {m.type === 'notice' && <div className={styles.noticeItem}>{m.text}</div>}
+                    {m.type === 'notice' && (
+                      <div
+                        className={`${styles.noticeItem} ${styles[`notice_${m.noticeKind ?? 'other'}`] ?? ''}`}
+                        onClick={
+                          m.noticeRoomId
+                            ? () => setPlayingRoom(m.noticeRoomId as number)
+                            : undefined
+                        }
+                        role={m.noticeRoomId ? 'button' : undefined}
+                        title={m.noticeRoomId ? '点击前往该直播间' : undefined}
+                      >
+                        {m.noticeKind === 'gift' && <span className={styles.noticeIcon}>🎁</span>}
+                        {m.noticeKind === 'guard' && <span className={styles.noticeIcon}>⚓</span>}
+                        {m.noticeKind === 'activity' && <span className={styles.noticeIcon}>📢</span>}
+                        <span className={styles.noticeText}>{m.text}</span>
+                      </div>
+                    )}
                     {m.type === 'danmaku' && (
                       <div className={styles.chatItem}>
                         {m.medalName && (
@@ -450,7 +491,7 @@ export function LivePage(): JSX.Element {
                         {m.isAdmin && <span className={styles.adminBadge}>房管</span>}
                         <span className={styles.chatName}>{m.uname}：</span>
                         <span className={styles.chatText} style={{ color: colorOf(m.color) }}>
-                          {m.text}
+                          <DanmakuText text={m.text} emotes={emotes} />
                         </span>
                       </div>
                     )}
@@ -575,5 +616,35 @@ export function LivePage(): JSX.Element {
         </>
       )}
     </div>
+  )
+}
+
+/**
+ * 弹幕文本：把「[狗头]」这类官方表情标记渲染成图片。
+ *
+ * 和 canvas 飘屏共用 splitDanmaku()，保证同一条弹幕在侧栏和画面上
+ * 显示的表情一致。没有表情映射表时退回纯文本。
+ */
+function DanmakuText({ text, emotes }: { text: string; emotes: EmoteMap | null }): JSX.Element {
+  if (!emotes) return <>{text}</>
+  const segs = splitDanmaku(text, emotes)
+  if (segs.length <= 1) return <>{text}</>
+  return (
+    <>
+      {segs.map((s, i) =>
+        s.kind === 'text' ? (
+          <span key={i}>{s.value}</span>
+        ) : (
+          <img
+            key={i}
+            className={styles.chatEmote}
+            src={s.url}
+            alt={s.key}
+            title={s.key}
+            referrerPolicy="no-referrer"
+          />
+        )
+      )}
+    </>
   )
 }

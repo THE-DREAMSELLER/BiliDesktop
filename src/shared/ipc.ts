@@ -111,6 +111,7 @@ export const IPC = {
   LIVE_PLAY: 'live:play',
   LIVE_DANMU_START: 'live:danmu-start',
   LIVE_DANMU_STOP: 'live:danmu-stop',
+  LIVE_EMOTES: 'live:emotes',
   /** 主进程 → 渲染进程：弹幕消息 */
   LIVE_DANMU_MSG: 'live:danmu-msg',
   /** 主进程 → 渲染进程：在线人数等统计 */

@@ -36,7 +36,8 @@ import type {
   LiveRoom,
   LivePlayInfo,
   LiveDanmuMsg,
-  LiveRoomStats
+  LiveRoomStats,
+  EmoteMap
 } from '../shared/types'
 import type { PluginState } from '../shared/plugin'
 
@@ -245,6 +246,7 @@ const api = {
     play: (roomId: number, qn?: number) => invoke<LivePlayInfo>(IPC.LIVE_PLAY, roomId, qn),
     danmuStart: (roomId: number) => invoke<boolean>(IPC.LIVE_DANMU_START, roomId),
     danmuStop: (roomId: number) => invoke<boolean>(IPC.LIVE_DANMU_STOP, roomId),
+    emotes: (roomId?: number) => invoke<EmoteMap>(IPC.LIVE_EMOTES, roomId ?? 0),
     onDanmu: (cb: (p: { roomId: number; msg: LiveDanmuMsg }) => void): (() => void) => {
       const h = (_e: Electron.IpcRendererEvent, p: { roomId: number; msg: LiveDanmuMsg }): void => cb(p)
       ipcRenderer.on(IPC.LIVE_DANMU_MSG, h)

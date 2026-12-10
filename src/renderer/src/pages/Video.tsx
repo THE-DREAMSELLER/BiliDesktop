@@ -18,6 +18,7 @@ import { FavPicker } from '../components/FavPicker'
 import { CoinDialog } from '../components/CoinDialog'
 import { NotInterestedDialog } from '../components/NotInterestedDialog'
 import { ErrorState, Spinner } from '../components/ui'
+import { parseVideoError } from '../lib/videoError'
 import { useApp } from '../lib/context'
 import {
   setPluginHost,
@@ -64,6 +65,8 @@ export function VideoPage(): JSX.Element {
   /** 播放器控制栏是否已自动隐藏（用于同步隐藏返回按钮等区域的光标） */
   const [cursorHidden, setCursorHidden] = useState(false)
   const [error, setError] = useState('')
+  /** 原始错误对象（用于按 code 区分提示） */
+  const [errorObj, setErrorObj] = useState<unknown>(null)
 
   const [downloadBusy, setDownloadBusy] = useState(false)
   const [toViewBusy, setToViewBusy] = useState(false)
@@ -120,6 +123,7 @@ export function VideoPage(): JSX.Element {
       }
     } catch (err) {
       setError((err as Error).message)
+      setErrorObj(err)
     } finally {
       setLoading(false)
     }
@@ -727,9 +731,29 @@ export function VideoPage(): JSX.Element {
   }
 
   if (error && !detail) {
+    /* 按错误码区分提示。
+     *
+     * 之前所有失败都走同一个 ErrorState，显示接口返回的原始 message，
+     * 于是「已删除」「已下架」「审核中」「仅UP主可见」在用户看来完全
+     * 一样 —— 都是「啥都木有」或「请求错误」，没法判断该等还是该放弃。 */
+    const info = parseVideoError(errorObj ?? new Error(error))
     return (
       <div className={styles.loadingPage}>
-        <ErrorState message={error} onRetry={loadDetail} />
+        <div className={styles.videoErrorBox}>
+          <div className={styles.videoErrorIcon}>{info.icon}</div>
+          <h2 className={styles.videoErrorTitle}>{info.title}</h2>
+          <p className={styles.videoErrorDesc}>{info.desc}</p>
+          <div className={styles.videoErrorBtns}>
+            {info.retryable && (
+              <button className={styles.videoErrorRetry} onClick={loadDetail}>
+                重试
+              </button>
+            )}
+            <button className={styles.videoErrorBack} onClick={() => navigate(-1)}>
+              返回
+            </button>
+          </div>
+        </div>
       </div>
     )
   }

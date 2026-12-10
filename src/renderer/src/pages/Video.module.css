@@ -1,3 +1,18 @@
+
+/* ========== 本模块用到的关键帧 ==========
+ * 必须定义在模块文件内：CSS Modules 会把 animation-name 也哈希，
+ * global.css 里的 @keyframes 名字匹配不上，动画不会执行。
+ * 详见 styles/global.css 顶部说明。
+ */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 .page {
   flex: 1;
   display: flex;
@@ -861,4 +876,72 @@
 .qualityNoticeClose:hover {
   color: var(--text-1);
   background: var(--bg-active, rgba(0, 0, 0, 0.06));
+}
+/* ---------- 视频不可用提示 ----------
+ * 按错误类型区分展示（已删除 / 已下架 / 审核中 / 仅UP主可见）。
+ * 之前所有失败都是同一句模糊提示，用户没法判断该等还是该放弃。 */
+.videoErrorBox {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 40px 32px;
+  max-width: 420px;
+  text-align: center;
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  animation: fadeIn var(--dur-base) var(--ease-out);
+}
+
+.videoErrorIcon {
+  font-size: 42px;
+  line-height: 1;
+  margin-bottom: 4px;
+}
+
+.videoErrorTitle {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.videoErrorDesc {
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--text-3);
+}
+
+.videoErrorBtns {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.videoErrorRetry {
+  padding: 8px 22px;
+  border-radius: 999px;
+  background: var(--pink);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  transition: background 0.15s ease;
+}
+
+.videoErrorRetry:hover {
+  background: var(--pink-hover);
+}
+
+.videoErrorBack {
+  padding: 8px 22px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--text-2);
+  font-size: 13px;
+  transition: all 0.15s ease;
+}
+
+.videoErrorBack:hover {
+  border-color: var(--pink);
+  color: var(--pink);
 }
